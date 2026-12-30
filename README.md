@@ -1,123 +1,104 @@
 # ContextPort
 
-[![CLI tests](https://github.com/ILBMNY/contextport/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ILBMNY/contextport/actions/workflows/test.yml)
-[Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/ILBMNY/contextport/issues/new/choose) · [Example report](examples/search-handoff.md)
+ContextPort saves your place when you switch coding chats. You jot down what you tried and what to do next. The CLI adds your Git changes and project layout, then writes it all to `CONTEXT.md`.
 
-Carry your work into a fresh coding session. ContextPort builds a Markdown handoff from a project directory and the notes you supply. The scanner runs locally and needs no model or API key.
+The CLI runs locally with Node.js 20+. Git is optional. No model or API key is required.
 
-## Try a sample first
+## Try it
 
-With Node.js 20+ and npm, run the built-in search example. The demo prints a Markdown handoff without scanning your working directory or loading project notes.
-
-```sh
-npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/heads/main contextport --demo --stats
-```
-
-## Preview your own project
-
-Run the following in a project you trust. Check the preview for information you want to keep private.
+This runs the [beta](https://github.com/ILBMNY/contextport/releases/tag/v0.2.0-beta.3) on four sample files. npm downloads the package and its dependencies. The demo doesn't read your project.
 
 ```sh
-npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/heads/main contextport --stdout --stats --max-tokens 1500
+npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/tags/v0.2.0-beta.3 contextport --demo --stats
 ```
 
-These commands download the default branch and dependencies. For a fixed version replace `refs/heads/main` with a reviewed commit SHA. To save your project's report, omit `--stdout`.
+Here's part of the output.
 
-## Try it from a checkout
+```markdown
+## Known issues
 
-Use Node.js 20 or newer. Git is optional for scanning.
+`An empty response reuses the previous cursor`
+
+## Next steps
+
+`Add a regression test for the empty page`
+
+## Task matches
+
+- `src/search.js`
+- `test/search.test.js`
+```
+
+[See a full report for a Python project](examples/search-handoff.md)
+
+## Run it on your project
+
+From a trusted project directory, preview the report before saving it.
+
+```sh
+npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/tags/v0.2.0-beta.3 contextport --stdout --task "Fix search pagination" --next "Test an empty second page"
+```
+
+Remove `--stdout` to write `CONTEXT.md`. Add it to `.gitignore` first if you want to keep it local. Review the file before sharing it. ContextPort doesn't read your chat history or send the report anywhere.
+
+## Working from a clone
+
+Run these commands in the ContextPort checkout. Replace `../my-app` with your project's path. The CLI isn't on npm yet.
 
 ```sh
 npm ci
-npx --offline contextport --stdout
-npx --offline contextport ../my-app --task "Fix search pagination" --decision "Keep cursor pagination" --issue "Empty second page" --next "Add a regression test"
+node bin/contextport.js ../my-app --init --task "Fix search pagination"
+node bin/contextport.js ../my-app --stdout --stats --max-tokens 1500
 ```
 
-The last command creates `../my-app/CONTEXT.md`. Review it, attach it to the new session, then ask the assistant to verify the issue against the code. The CLI is available from this checkout. There is no npm release of this project yet.
-
-## Resume work across sessions
-
-Run these commands from the ContextPort checkout. Replace `../my-app` with a project directory.
-
-```sh
-node bin/contextport.js ../my-app --init --task "Fix search pagination" --next "Test an empty second page"
-node bin/contextport.js ../my-app --stdout
-node bin/contextport.js ../my-app
-```
-
-`--init` is optional. It creates a local `.contextport/notes.json` once, with a Git ignore file alongside it. Edit the JSON as your project evolves.
+`--init` creates `.contextport/notes.json` and a local Git ignore file. Edit the notes as you work.
 
 ```json
 {
   "task": "Fix search pagination",
   "decision": ["Keep cursor pagination"],
-  "issue": ["Results repeat after an empty page"],
-  "next": ["Add a regression test", "Verify the cursor resets"]
+  "issue": ["An empty response reuses the previous cursor"],
+  "next": ["Add a regression test for the empty page"]
 }
 ```
 
-Saved notes are plain text and automatically included in future handoffs. Review them before sharing, especially in unfamiliar checkouts. Use `--no-notes` to skip them. Each note can contain up to 200 characters, with 30 entries per list. CLI fields override the corresponding saved fields for one run only.
+The CLI loads these plain-text notes on each run. Use `--no-notes` to skip them. Command-line values override the matching fields for one run. Each entry can contain up to 200 characters, with up to 30 entries per list.
 
-After editing code, refresh the report with `node bin/contextport.js ../my-app --force`. This overwrites edits made directly to the generated report. Your saved JSON stays intact.
+## Options
 
-Run without a directory to scan the current folder. Repeat `--decision`, `--issue` or `--next` to add more entries.
+| Flag | Effect |
+| --- | --- |
+| `--task` | Set the goal. ContextPort matches words of three or more characters against paths and lists up to eight matches. |
+| `--decision`, `--issue`, `--next` | Add notes. Repeat a flag for multiple entries. |
+| `--focus src/search.js` | Put a file or directory first, ahead of Git changes and task matches. Repeat for more paths. Missing or ignored paths cause an error. |
+| `--stats` | Print file, character and token counts to stderr. |
+| `--max-tokens 1500` | Limit the report to 1,500 tokens using `o200k_base`. Minimum 128. Other tokenizers may count differently. |
+| `--max-chars 4000` | Limit the report to 4,000 UTF-16 code units. Minimum 512. |
+| `--force` | Replace a generated report, including manual edits. Saved notes stay intact. |
 
-## Choose what matters
+Both limits include the trimming notice. If you use both, the report must fit both. Check the preview for omitted sections.
 
-```sh
-node bin/contextport.js --task "Review report rendering" --focus src/render.js --stats --max-tokens 800 --stdout
-```
+## What the scanner reads
 
-- Use `--focus` for a file or directory relative to the scanned project. Repeat it to prioritize multiple paths. Ignored or missing paths produce an error. Other visible files can still appear.
-- The scanner prioritizes focused paths, then modified and untracked paths, then file paths that share words with your task. It lists up to eight task matches. Matching uses filenames and folders, including camelCase names, and skips words shorter than three characters.
-- `--stats` prints diagnostics to stderr so redirecting stdout gives you clean Markdown.
-- `--max-tokens` accepts integers from 128 up. The local tokenizer measures the report using `o200k_base`, including the trimming notice. Other encodings and chat message overhead can change the final count. Leave room for your prompt and the reply.
-- Combine token and character limits to enforce both. A tight limit may omit later sections, so check the preview.
+- Up to 80 file paths in the report, directory counts, entry points and up to 30 TODO, FIXME or BUG locations.
+- Up to ten Node.js, Python or Rust manifests. The report can include dependency names, scripts and runtime requirements. The scanner doesn't resolve imports or follow requirements includes.
+- At a Git root, the branch, five recent commit IDs and dates, and changes to scanned files still on disk. Deleted paths are missing and renames aren't tracked as pairs.
 
-## Fit a handoff into a smaller prompt
+## Privacy
 
-```sh
-npx --offline contextport --stdout --max-chars 4000 --task "Review the search fix"
-```
+Paths, branch names, package metadata and notes can reveal private information. Keep secrets out of command-line arguments. Check saved notes in unfamiliar checkouts.
 
-ContextPort puts your notes and Git changes first. Changed and untracked files move to the front of the file list, even when the project has more than 80 files.
-
-The optional limit applies to the entire Markdown report, including the trimming notice. It counts JavaScript string length (UTF-16 code units), so token counts vary by model. Choose a whole number of at least 512. ContextPort stops at a complete line when space runs out. Omit the flag to keep the full report with the usual per-section limits.
-
-## What gets included
-
-- Directory counts, up to 80 file paths and a separate list of common entry points and manifests
-- Up to ten manifests across Node.js, Python and Rust, including dependency names, script names and runtime requirements where available
-- Python support covers standard project metadata, common Poetry fields and named requirements. Rust support covers direct, development and workspace dependencies. ContextPort does not resolve imports or follow requirement includes.
-- At a Git root, the branch, five recent commit IDs and dates, and changes to scanned files still on disk
-- Up to 30 TODO, FIXME and BUG comment locations in supported source files
-- Your explicit notes. ContextPort cannot infer decisions from previous chats.
-
-## Sharing safely
-
-Review every report. File paths, branch names, package metadata and your notes can reveal private information. Never put secrets in CLI arguments. Add `CONTEXT.md` to your project's Git ignore file before generating it.
-
-The scanner skips symlinks, nested repositories, common build directories, environment files and several credential filenames. It reads nested Git ignore rules and an optional root `.contextportignore` using Git-style patterns. For example, exclude customer-specific material with
+The scanner skips symlinks, nested repositories, common build directories, environment files and several credential filenames. It respects nested Git ignore rules. To exclude more paths, add a `.contextportignore` at the project root.
 
 ```gitignore
 customers/
 **/internal-*.json
 ```
 
-These filters are not a secret detector. Source files and manifests above 512,000 bytes are listed without inspection. Oversized or linked ignore files stop the scan. If Git identifies a repository root but cannot list the included files, the scan stops. Without Git, local ignore files still apply.
+These filters can't detect secrets. Source files and manifests over 512,000 bytes are listed without inspection. Linked or oversized ignore files stop the scan. If Git detects a repository root but can't list the included files, the scan stops. Local ignore files still apply without Git.
 
-## Roadmap
+## Contributing
 
-- [x] Add a configurable report size limit and prioritize edited files.
-- [x] Summarize Python and Rust manifests.
-- [x] Add optional local storage for reusable handoff notes.
-- [x] Add token limits and task-aware file selection.
-- [x] Test package installation on Windows and Linux.
-- [ ] Show deleted and renamed files while respecting exclusions.
-- [ ] Publish a reviewed npm release.
+Run `npm test` from the checkout. The [starter tasks](CONTRIBUTING.md#starter-tasks) list the source files and test cases for each change.
 
-## Help improve ContextPort
-
-Try the demo, reproduce a problem on a small fictional project, or choose a [starter task](CONTRIBUTING.md#starter-tasks). The [Contribution Desk](tools/README.md) companion shows open reviews and unassigned issues for a public GitHub project. It uses the GitHub API separately from the local CLI.
-
-Released under the [MIT license](LICENSE).
+[Report a bug](https://github.com/ILBMNY/contextport/issues/new/choose) · [CI results](https://github.com/ILBMNY/contextport/actions/workflows/test.yml) · [MIT license](LICENSE)
