@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { count } from '../src/budget.js';
 
 function fixture(t) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'contextport test-'));
@@ -19,6 +20,87 @@ function fixture(t) {
   const git = (...args) => execFileSync('git', args, {cwd});
   return { write, file, run, git };
 }
+
+test('demo works without reading project notes or touching the current project', t => {
+  const {write, run, file} = fixture(t);
+  write('.contextport/notes.json','invalid');
+  write('private.js','// TODO');
+  const result = run('--demo','--stats','--focus','src/search.js','--max-tokens','160');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout,/search-demo.*Focus files.*src\/search.js/s);
+  assert.match(result.stderr,/4 files in demo/);
+  assert.ok(count(result.stdout) <= 160);
+  assert.doesNotMatch(result.stdout,/private/);
+  assert.deepEqual(fs.readdirSync(file('.')).sort(), ['.contextport','private.js']);
+  assert.equal(run('--demo','--init').status, 1);
+  assert.equal(run('--demo','--force').status, 1);
+  assert.equal(run('--demo','.').status, 1);
+});
+
+test('single-file preview reports matching counts without creating files', t => {
+  const {write, run, file} = fixture(t);
+  write('requirements.txt', 'requests==2.0');
+  const result = run('--stdout','--stats');
+  assert.match(result.stdout, /Project map · 1 file\n/);
+  assert.match(result.stderr, /^1 file scanned/);
+  assert.deepEqual(fs.readdirSync(file('.')), ['requirements.txt']);
+});
+
+test('counts the complete Unicode handoff and keeps diagnostics out of stdout', t => {
+  const {write, run} = fixture(t);
+  for (let i = 0; i < 60; i++) write('資料/東京-' + i + '.py', '');
+  const result = run('--stdout','--stats','--task','Review 🧪 <|endoftext|>','--max-tokens','128','--max-chars','512');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.length <= 512 && count(result.stdout) <= 128);
+  assert.match(result.stdout, /Review 🧪.*Trimmed/s);
+  assert.ok(result.stderr.includes(count(result.stdout) + ' tokens (o200k_base)'));
+  assert.doesNotMatch(result.stdout, /files scanned/);
+});
+
+test('exact token limit preserves the full report and rejects invalid budgets', t => {
+  const {write, run} = fixture(t);
+  for (let i = 0; i < 30; i++) write('module-' + i + '.js', '');
+  const full = run('--stdout').stdout;
+  assert.equal(run('--stdout','--max-tokens',String(count(full))).stdout, full);
+  const short = run('--stdout','--max-tokens','128').stdout;
+  assert.ok(short.includes('Trimmed to fit --max-tokens') && count(short) <= 128);
+  assert.equal(run('--max-tokens','127').status, 1);
+  assert.equal(run('--init','--stats').status, 1);
+});
+
+test('focus and task terms select relevant paths and markers before cutoffs', t => {
+  const {write, run} = fixture(t);
+  for (let i = 0; i < 90; i++) write('a-' + i + '.js','// TODO');
+  write('z/searchCursor.js','// FIXME');
+  write('z/tests/case.js','// BUG');
+  write('z/tests/edge.py','# TODO');
+  const result = run('--stdout','--task','Repair search cursor','--focus','z/tests/','--focus','a-1.js');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout,/Focus files.*a-1.js.*case.js.*edge.py.*Task matches.*searchCursor.js/s);
+  assert.match(result.stdout,/BUG z\/tests\/case.js:1.*FIXME z\/searchCursor.js:1/s);
+});
+
+test('focus cannot bypass exclusions or read a path outside the project', t => {
+  const {write, run} = fixture(t);
+  write('.contextportignore','hidden/');
+  write('hidden/test.js','');
+  write('.env','');
+  for (const target of ['hidden','.env','../other']) {
+    const result = run('--stdout','--focus',target);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('oversized ignore files stop scanning before exposing any filenames', t => {
+  const {write, run} = fixture(t);
+  write('.contextportignore', '#'.repeat(512001));
+  write('sensitive.py','');
+  const result = run('--stdout');
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr,/Cannot safely read/);
+});
 
 test('previews notes, dependencies and markers without source or script bodies', t => {
   const {write, run, file} = fixture(t);
@@ -62,6 +144,89 @@ test('limits Git status to included paths and excludes commit messages', t => {
   write('first file.js','two');
   write('.env','private');
   const result = run('--stdout');
-  assert.match(result.stdout,/Recent commits.*M first file.js/s);
+  assert.match(result.stdout,/M first file.js.*Recent commits/s);
   assert.doesNotMatch(result.stdout,/private|\.env/);
+});
+
+test('prioritizes edited paths even beyond the 80-file cutoff', t => {
+  const {git, write, run} = fixture(t);
+  git('init','-q','-b','main');
+  for (let i = 0; i < 90; i++) write('file-' + i + '.js','');
+  write('z last.js','one');
+  git('add','.');
+  git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','baseline');
+  write('z last.js','changed');
+  assert.match(run('--stdout').stdout, /## Files\n\n- `z last.js`/);
+  const short = run('--stdout','--max-chars','512','--task','Fix search');
+  assert.equal(short.status, 0, short.stderr);
+  assert.ok(short.stdout.length <= 512);
+  assert.match(short.stdout, /Fix search.*M z last.js.*Trimmed/s);
+});
+
+test('respects exact limits and writes the same bounded Markdown as preview', t => {
+  const {file, write, run} = fixture(t);
+  for (let i = 0; i < 50; i++) write('sample-' + i + '.js','');
+  const full = run('--stdout').stdout;
+  assert.ok(full.length > 512);
+  assert.equal(run('--stdout','--max-chars',String(full.length)).stdout, full);
+  const preview = run('--stdout','--max-chars','512').stdout;
+  assert.equal(run('--max-chars','512').status, 0);
+  assert.equal(fs.readFileSync(file('CONTEXT.md'),'utf8'), preview);
+  assert.ok(preview.length <= 512);
+  assert.match(preview, /\n\n_Trimmed to fit --max-chars\._\n$/);
+});
+
+test('rejects invalid limits before creating output', t => {
+  const {file, run} = fixture(t);
+  for (const value of ['511','512.5','1e3','large']) {
+    const result = run('--max-chars',value);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr,/--max-chars/);
+  }
+  assert.ok(!fs.existsSync(file('CONTEXT.md')));
+});
+
+test('notes persist across edits and temporary overrides stay local to a run', t => {
+  const {git, run, file, write} = fixture(t);
+  git('init', '-q');
+  assert.equal(run('--init','--task','Ship','--next','Review','--next','Test').status, 0);
+  assert.ok(!fs.existsSync(file('CONTEXT.md')));
+  assert.equal(git('status','--porcelain').length, 0);
+  assert.equal(run('--init','--task','Overwrite').status, 1);
+  const preview = run('--stdout','--task','Temporary');
+  assert.match(preview.stdout,/Temporary.*Review.*Test/s);
+  assert.doesNotMatch(preview.stdout,/Ship|\.contextport/);
+  assert.doesNotMatch(run('--stdout','--no-notes').stdout,/Ship|Review/);
+  assert.equal(run().status, 0);
+  write('server.py','# FIXME: avoid including this comment');
+  assert.equal(run('--force').status, 0);
+  assert.match(fs.readFileSync(file('CONTEXT.md'),'utf8'),/Ship.*Review.*FIXME server.py:1/s);
+});
+
+test('bad notes fail safely and previews never initialize files', t => {
+  const {run, write, file} = fixture(t);
+  assert.equal(run('--init','--stdout').status, 1);
+  assert.ok(!fs.existsSync(file('.contextport')));
+  for (const bad of ['{ private', '{"next":"private"}', '{"private":[]}']) {
+    write('.contextport/notes.json', bad);
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stderr,/private/);
+    assert.ok(!fs.existsSync(file('CONTEXT.md')));
+    assert.equal(run('--no-notes','--stdout').status, 0);
+  }
+});
+
+test('summarizes Python and Rust dependencies without urls, versions or scripts', t => {
+  const {run, write} = fixture(t);
+  write('pyproject.toml','[project]\nname="shop"\nrequires-python=">=3.10"\ndependencies=["httpx[http2]>=1","local @ https://private"]\n[project.scripts]\nshop="private:main"');
+  write('rust/Cargo.toml','[package]\nname="parser"\n[dependencies]\nserde={git="https://private"}\n[dev-dependencies]\ncriterion="0.5"');
+  write('worker/requirements.txt','--index-url https://private\nrequests==2.0\n./private\n# private');
+  write('broken/Cargo.toml','[private');
+  const result = run('--stdout');
+  assert.equal(result.status, 0, result.stderr);
+  for (const item of ['Python','>=3.10','shop','httpx','local','Rust','parser','serde','criterion','requests','Manifest unreadable']) {
+    assert.ok(result.stdout.includes(item), item);
+  }
+  assert.doesNotMatch(result.stdout,/private|http2|==2.0|0\.5/);
 });
