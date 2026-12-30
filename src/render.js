@@ -38,16 +38,17 @@ export function render(name, data, notes, limit = Infinity) {
   const edited = new Set((changes ?? []).map(entry => entry.slice(3)));
   const ranked = [...files].sort((a, b) => Number(edited.has(b)) - Number(edited.has(a)));
   section('Key files', list(ranked.filter(f => important.test(f))));
-  for (const {rel,pkg} of manifests.slice(0,10)) {
+  for (const {rel,pkg} of manifests) {
     if (!pkg) { section(code(rel), 'Manifest unreadable or too large.'); continue; }
-    const keys = obj => Object.keys(obj ?? {}).slice(0,40).map(code).join(', ');
+    const names = (label, items) => items?.length && label + ' ' + items.slice(0,40).map(code).join(', ');
     section(code(rel), [
-      pkg.name && 'Package ' + code(pkg.name),
-      pkg.engines?.node && 'Node.js ' + code(pkg.engines.node),
-      pkg.bin && 'CLI ' + (typeof pkg.bin === 'string' ? code(pkg.bin) : keys(pkg.bin)),
-      pkg.scripts && 'Scripts ' + keys(pkg.scripts),
-      pkg.dependencies && 'Dependencies ' + keys(pkg.dependencies),
-      pkg.devDependencies && 'Development dependencies ' + keys(pkg.devDependencies)
+      pkg.language + (typeof pkg.runtime === 'string' ? ' ' + code(pkg.runtime) : ''),
+      typeof pkg.name === 'string' && 'Package ' + code(pkg.name),
+      names('CLI', pkg.cli),
+      names('Scripts', pkg.scripts),
+      names('Dependencies', pkg.dependencies),
+      names('Development dependencies', pkg.dev),
+      names('Workspace dependencies', pkg.workspace)
     ].filter(Boolean).join('\n\n'));
   }
   section('Code markers', list(tasks));

@@ -103,3 +103,48 @@ test('rejects invalid limits before creating output', t => {
   }
   assert.ok(!fs.existsSync(file('CONTEXT.md')));
 });
+
+test('notes persist across edits and temporary overrides stay local to a run', t => {
+  const {git, run, file, write} = fixture(t);
+  git('init', '-q');
+  assert.equal(run('--init','--task','Ship','--next','Review','--next','Test').status, 0);
+  assert.ok(!fs.existsSync(file('CONTEXT.md')));
+  assert.equal(git('status','--porcelain').length, 0);
+  assert.equal(run('--init','--task','Overwrite').status, 1);
+  const preview = run('--stdout','--task','Temporary');
+  assert.match(preview.stdout,/Temporary.*Review.*Test/s);
+  assert.doesNotMatch(preview.stdout,/Ship|\.contextport/);
+  assert.doesNotMatch(run('--stdout','--no-notes').stdout,/Ship|Review/);
+  assert.equal(run().status, 0);
+  write('server.py','# FIXME: avoid including this comment');
+  assert.equal(run('--force').status, 0);
+  assert.match(fs.readFileSync(file('CONTEXT.md'),'utf8'),/Ship.*Review.*FIXME server.py:1/s);
+});
+
+test('bad notes fail safely and previews never initialize files', t => {
+  const {run, write, file} = fixture(t);
+  assert.equal(run('--init','--stdout').status, 1);
+  assert.ok(!fs.existsSync(file('.contextport')));
+  for (const bad of ['{ private', '{"next":"private"}', '{"private":[]}']) {
+    write('.contextport/notes.json', bad);
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stderr,/private/);
+    assert.ok(!fs.existsSync(file('CONTEXT.md')));
+    assert.equal(run('--no-notes','--stdout').status, 0);
+  }
+});
+
+test('summarizes Python and Rust dependencies without urls, versions or scripts', t => {
+  const {run, write} = fixture(t);
+  write('pyproject.toml','[project]\nname="shop"\nrequires-python=">=3.10"\ndependencies=["httpx[http2]>=1","local @ https://private"]\n[project.scripts]\nshop="private:main"');
+  write('rust/Cargo.toml','[package]\nname="parser"\n[dependencies]\nserde={git="https://private"}\n[dev-dependencies]\ncriterion="0.5"');
+  write('worker/requirements.txt','--index-url https://private\nrequests==2.0\n./private\n# private');
+  write('broken/Cargo.toml','[private');
+  const result = run('--stdout');
+  assert.equal(result.status, 0, result.stderr);
+  for (const item of ['Python','>=3.10','shop','httpx','local','Rust','parser','serde','criterion','requests','Manifest unreadable']) {
+    assert.ok(result.stdout.includes(item), item);
+  }
+  assert.doesNotMatch(result.stdout,/private|http2|==2.0|0\.5/);
+});

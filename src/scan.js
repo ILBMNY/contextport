@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import ignore from 'ignore';
+import { manifestNames, summarize } from './manifests.js';
 
 const skip = /^(?:\.git|\.svn|\.hg|node_modules|dist|build|target|coverage|\.next|\.venv|__pycache__|\.ssh|\.aws|\.env.*|\.npmrc|\.netrc|id_rsa.*|id_ed25519.*|.*(?:secret|credential).*|.*\.(?:pem|key|p12|pfx)|CONTEXT\.md)$/i;
 const sources = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|cs|cpp|php|swift|kt)$/i;
@@ -34,7 +35,7 @@ export function scan(root) {
     const local = ignore().add(read(path.join(dir, '.gitignore')));
     const filters = [...parents, { prefix, local }];
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (skip.test(entry.name) || entry.isSymbolicLink()) continue;
+      if (entry.name.toLowerCase() === '.contextport' || skip.test(entry.name) || entry.isSymbolicLink()) continue;
       const rel = prefix + entry.name + (entry.isDirectory() ? '/' : '');
       if (rules.ignores(rel) || filters.some(f => f.local.ignores(rel.slice(f.prefix.length)))) continue;
       const file = path.join(dir, entry.name);
@@ -42,10 +43,8 @@ export function scan(root) {
         if (!fs.existsSync(path.join(file, '.git'))) walk(file, rel, filters);
       } else if (entry.isFile() && (!allowed || allowed.has(rel))) {
         files.push(rel);
-        if (entry.name === 'package.json') {
-          let pkg;
-          try { pkg = JSON.parse(read(file)); } catch { pkg = null; }
-          manifests.push({ rel, pkg });
+        if (manifestNames.has(entry.name) && manifests.length < 10) {
+          manifests.push({ rel, pkg: summarize(entry.name, read(file)) });
         }
         if (sources.test(rel) && tasks.length < 30) {
           for (const [i,line] of read(file).split(/\r?\n/).entries()) {

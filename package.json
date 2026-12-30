@@ -1,6 +1,6 @@
 {
   "name": "contextport",
-  "version": "0.1.0",
+  "version": "0.2.0-beta.1",
   "description": "Create a local Markdown project handoff for your next coding session.",
   "type": "module",
   "bin": {
@@ -18,7 +18,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "ignore": "^7.0.18"
+    "ignore": "^7.0.18",
+    "smol-toml": "^1.9.1"
   },
   "license": "MIT"
 }
