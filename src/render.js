@@ -1,5 +1,7 @@
 import { fitReport } from './budget.js';
 
+export const fileCount = n => n + (n === 1 ? ' file' : ' files');
+
 const clean = value => String(value).replace(/[\x00-\x1f\x7f`]/g, ' ').slice(0, 200);
 const code = value => String.fromCharCode(96) + clean(value) + String.fromCharCode(96);
 const list = (items = [], limit = 30) => items.slice(0,limit).map(x => '- ' + code(x)).join('\n')
@@ -28,7 +30,7 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
     const area = file.includes('/') ? file.split('/')[0] + '/' : '(root)';
     counts.set(area, (counts.get(area) || 0) + 1);
   }
-  section('Project map · ' + files.length + ' files', list([...counts].map(([k,n]) => k + ' — ' + n)));
+  section('Project map · ' + fileCount(files.length), list([...counts].map(([k,n]) => k + ' — ' + n)));
   const important = /(^|\/)(README[^/]*|Dockerfile|Cargo.toml|go.mod|pyproject.toml|requirements.txt|Gemfile|pom.xml|composer.json|package.json|(?:index|main|app|server|cli)\.\w+)$|^(bin|\.github\/workflows)\//i;
   section('Key files', list(files.filter(f => important.test(f))));
   for (const {rel,pkg} of manifests) {

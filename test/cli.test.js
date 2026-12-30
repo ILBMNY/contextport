@@ -21,6 +21,15 @@ function fixture(t) {
   return { write, file, run, git };
 }
 
+test('single-file preview reports matching counts without creating files', t => {
+  const {write, run, file} = fixture(t);
+  write('requirements.txt', 'requests==2.0');
+  const result = run('--stdout','--stats');
+  assert.match(result.stdout, /Project map · 1 file\n/);
+  assert.match(result.stderr, /^1 file scanned/);
+  assert.deepEqual(fs.readdirSync(file('.')), ['requirements.txt']);
+});
+
 test('counts the complete Unicode handoff and keeps diagnostics out of stdout', t => {
   const {write, run} = fixture(t);
   for (let i = 0; i < 60; i++) write('資料/東京-' + i + '.py', '');

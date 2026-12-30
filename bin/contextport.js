@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { scan } from '../src/scan.js';
-import { render } from '../src/render.js';
+import { fileCount, render } from '../src/render.js';
 import { projectNotes } from '../src/notes.js';
 import { count } from '../src/budget.js';
 
@@ -49,7 +49,7 @@ try {
     } else {
       const data = scan(root, notes.task, values.focus);
       const report = render(path.basename(root), data, notes, chars, tokens);
-      if (values.stats) console.error(data.files.length + ' files scanned | ' + report.length +
+      if (values.stats) console.error(fileCount(data.files.length) + ' scanned | ' + report.length +
         ' characters | ' + count(report) + ' tokens (o200k_base)');
       writeReport(root, report, values);
     }
