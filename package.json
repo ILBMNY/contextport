@@ -1,0 +1,24 @@
+{
+  "name": "contextport",
+  "version": "0.1.0",
+  "description": "Create a local Markdown project handoff for your next coding session.",
+  "type": "module",
+  "bin": {
+    "contextport": "./bin/contextport.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/contextport.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ignore": "^7.0.18"
+  },
+  "license": "MIT"
+}
