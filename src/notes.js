@@ -24,7 +24,7 @@ export function projectNotes(root, flags) {
   const supplied = Object.fromEntries(fields.filter(key => flags[key] !== undefined)
     .map(key => [key, flags[key]]));
   if (flags.init) {
-    if (flags.stdout || flags.force || flags['no-notes'] || flags['max-chars'] !== undefined) {
+    if (Object.keys(flags).some(key => key !== 'init' && !fields.includes(key))) {
       throw Error('--init only accepts a directory and note fields.');
     }
     const initial = { task: '', decision: [], issue: [], next: [], ...supplied };

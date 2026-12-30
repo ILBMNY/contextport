@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { count } from '../src/budget.js';
 
 function fixture(t) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'contextport test-'));
@@ -19,6 +20,62 @@ function fixture(t) {
   const git = (...args) => execFileSync('git', args, {cwd});
   return { write, file, run, git };
 }
+
+test('counts the complete Unicode handoff and keeps diagnostics out of stdout', t => {
+  const {write, run} = fixture(t);
+  for (let i = 0; i < 60; i++) write('資料/東京-' + i + '.py', '');
+  const result = run('--stdout','--stats','--task','Review 🧪 <|endoftext|>','--max-tokens','128','--max-chars','512');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.length <= 512 && count(result.stdout) <= 128);
+  assert.match(result.stdout, /Review 🧪.*Trimmed/s);
+  assert.ok(result.stderr.includes(count(result.stdout) + ' tokens (o200k_base)'));
+  assert.doesNotMatch(result.stdout, /files scanned/);
+});
+
+test('exact token limit preserves the full report and rejects invalid budgets', t => {
+  const {write, run} = fixture(t);
+  for (let i = 0; i < 30; i++) write('module-' + i + '.js', '');
+  const full = run('--stdout').stdout;
+  assert.equal(run('--stdout','--max-tokens',String(count(full))).stdout, full);
+  const short = run('--stdout','--max-tokens','128').stdout;
+  assert.ok(short.includes('Trimmed to fit --max-tokens') && count(short) <= 128);
+  assert.equal(run('--max-tokens','127').status, 1);
+  assert.equal(run('--init','--stats').status, 1);
+});
+
+test('focus and task terms select relevant paths and markers before cutoffs', t => {
+  const {write, run} = fixture(t);
+  for (let i = 0; i < 90; i++) write('a-' + i + '.js','// TODO');
+  write('z/searchCursor.js','// FIXME');
+  write('z/tests/case.js','// BUG');
+  write('z/tests/edge.py','# TODO');
+  const result = run('--stdout','--task','Repair search cursor','--focus','z/tests/','--focus','a-1.js');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout,/Focus files.*a-1.js.*case.js.*edge.py.*Task matches.*searchCursor.js/s);
+  assert.match(result.stdout,/BUG z\/tests\/case.js:1.*FIXME z\/searchCursor.js:1/s);
+});
+
+test('focus cannot bypass exclusions or read a path outside the project', t => {
+  const {write, run} = fixture(t);
+  write('.contextportignore','hidden/');
+  write('hidden/test.js','');
+  write('.env','');
+  for (const target of ['hidden','.env','../other']) {
+    const result = run('--stdout','--focus',target);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('oversized ignore files stop scanning before exposing any filenames', t => {
+  const {write, run} = fixture(t);
+  write('.contextportignore', '#'.repeat(512001));
+  write('sensitive.py','');
+  const result = run('--stdout');
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr,/Cannot safely read/);
+});
 
 test('previews notes, dependencies and markers without source or script bodies', t => {
   const {write, run, file} = fixture(t);

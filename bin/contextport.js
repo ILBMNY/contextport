@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { scan } from '../src/scan.js';
 import { render } from '../src/render.js';
 import { projectNotes } from '../src/notes.js';
+import { count } from '../src/budget.js';
 
 const help = `Usage: contextport [directory] [options]
 
@@ -15,6 +16,10 @@ const help = `Usage: contextport [directory] [options]
   --issue TEXT      Known issue (repeatable)
   --next TEXT       Suggested next step (repeatable)
   --max-chars N     Limit Markdown length (minimum 512)
+  --max-tokens N    Limit Markdown to N o200k_base tokens (minimum 128)
+  --focus PATH      Prioritize a project-relative file or folder (repeatable)
+  --stats           Print file, character and token counts to stderr
+  -v, --version     Show installed version
   --stdout          Preview without writing
   --force           Replace an existing ContextPort handoff
   -h, --help        Show usage`;
@@ -25,27 +30,42 @@ try {
     init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many,
     'max-chars': { type: 'string' },
+    'max-tokens': { type: 'string' }, focus: many, stats: { type: 'boolean' },
+    version: { type: 'boolean', short: 'v' },
     stdout: { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   }});
-  if (values.help) {
+  if (values.version) {
+    console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  } else if (values.help) {
     console.log(help);
   } else {
     if (positionals.length > 1) throw Error('Expected one project directory.');
-    const limit = values['max-chars'];
-    if (limit !== undefined && (!/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit)) || Number(limit) < 512)) {
-      throw Error('--max-chars must be a whole number of at least 512.');
-    }
+    const chars = readLimit(values, 'max-chars', 512);
+    const tokens = readLimit(values, 'max-tokens', 128);
     const root = fs.realpathSync(positionals[0] ?? '.');
     const notes = projectNotes(root, values);
     if (values.init) {
       console.log('Created .contextport/notes.json. Edit your notes, then run with --stdout to preview.');
     } else {
-      writeReport(root, render(path.basename(root), scan(root), notes, limit === undefined ? Infinity : Number(limit)), values);
+      const data = scan(root, notes.task, values.focus);
+      const report = render(path.basename(root), data, notes, chars, tokens);
+      if (values.stats) console.error(data.files.length + ' files scanned | ' + report.length +
+        ' characters | ' + count(report) + ' tokens (o200k_base)');
+      writeReport(root, report, values);
     }
   }
 } catch (err) {
   console.error('contextport: ' + err.message);
   process.exitCode = 1;
+}
+
+function readLimit(values, name, minimum) {
+  const raw = values[name];
+  if (raw === undefined) return Infinity;
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) < minimum) {
+    throw Error('--' + name + ' must be a whole number of at least ' + minimum + '.');
+  }
+  return Number(raw);
 }
 
 function writeReport(root, report, values) {

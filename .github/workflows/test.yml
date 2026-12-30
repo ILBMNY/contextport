@@ -18,3 +18,15 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Install and run the packaged CLI
+        shell: bash
+        run: |
+          archive=$(npm pack --silent)
+          mkdir smoke
+          npm install --prefix smoke --ignore-scripts --no-audit --no-fund "./$archive"
+          cd smoke
+          ./node_modules/.bin/contextport --version
+          ./node_modules/.bin/contextport --init --task "Check installation"
+          ./node_modules/.bin/contextport --stdout --stats --focus package.json --max-tokens 256 > preview.md
+          grep -F 'Check installation' preview.md
+          grep -F 'Focus files' preview.md

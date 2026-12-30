@@ -2,6 +2,16 @@
 
 Carry your work into a fresh coding session. ContextPort builds a Markdown handoff from a project directory and the notes you supply. The scanner runs locally and needs no model or API key.
 
+## Try the beta from any project
+
+With Node.js 20 or newer and npm installed, open a terminal in the project you want to summarize. [Preview a sample handoff](examples/search-handoff.md) first.
+
+```sh
+npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/heads/feature/portable-beta contextport --stdout --stats --max-tokens 1500
+```
+
+This downloads the review branch and its dependencies, then previews the handoff without writing to your project. The branch can change as the beta evolves. For a fixed version replace `refs/heads/feature/portable-beta` with a reviewed commit SHA. To save the report, omit `--stdout`.
+
 ## Try it from a checkout
 
 Use Node.js 20 or newer. Git is optional for scanning.
@@ -39,7 +49,19 @@ Saved notes are plain text and automatically included in future handoffs. Review
 
 After editing code, refresh the report with `node bin/contextport.js ../my-app --force`. This overwrites edits made directly to the generated report. Your saved JSON stays intact.
 
-Run without a directory to scan the current folder. Repeat `--decision`, `--issue` or `--next` to add more entries. Use `--force` to regenerate a ContextPort file. This replaces all earlier notes, so include any you want to keep. Use `--stdout` for a read-only preview.
+Run without a directory to scan the current folder. Repeat `--decision`, `--issue` or `--next` to add more entries.
+
+## Choose what matters
+
+```sh
+node bin/contextport.js --task "Review report rendering" --focus src/render.js --stats --max-tokens 800 --stdout
+```
+
+- Use `--focus` for a file or directory relative to the scanned project. Repeat it to prioritize multiple paths. Ignored or missing paths produce an error. Other visible files can still appear.
+- The scanner prioritizes focused paths, then modified and untracked paths, then file paths that share words with your task. It lists up to eight task matches. Matching uses filenames and folders, including camelCase names, and skips words shorter than three characters.
+- `--stats` prints diagnostics to stderr so redirecting stdout gives you clean Markdown.
+- `--max-tokens` accepts integers from 128 up. The local tokenizer measures the report using `o200k_base`, including the trimming notice. Other encodings and chat message overhead can change the final count. Leave room for your prompt and the reply.
+- Combine token and character limits to enforce both. A tight limit may omit later sections, so check the preview.
 
 ## Fit a handoff into a smaller prompt
 
@@ -71,13 +93,16 @@ customers/
 **/internal-*.json
 ```
 
-These filters are not a secret detector. Source files and manifests above 512,000 bytes are listed without inspection. The same size limit applies to local ignore files. Git details may be unavailable for large repositories or when Git is missing.
+These filters are not a secret detector. Source files and manifests above 512,000 bytes are listed without inspection. Oversized or linked ignore files stop the scan. If Git identifies a repository root but cannot list the included files, the scan stops. Without Git, local ignore files still apply.
 
 ## Roadmap
 
 - [x] Add a configurable report size limit and prioritize edited files.
 - [x] Summarize Python and Rust manifests.
 - [x] Add optional local storage for reusable handoff notes.
+- [x] Add token limits and task-aware file selection.
+- [x] Test package installation on Windows and Linux.
 - [ ] Show deleted and renamed files while respecting exclusions.
+- [ ] Publish a reviewed npm release.
 
 See [Contributing](CONTRIBUTING.md) to help. Released under the [MIT license](LICENSE).
