@@ -62,6 +62,44 @@ test('limits Git status to included paths and excludes commit messages', t => {
   write('first file.js','two');
   write('.env','private');
   const result = run('--stdout');
-  assert.match(result.stdout,/Recent commits.*M first file.js/s);
+  assert.match(result.stdout,/M first file.js.*Recent commits/s);
   assert.doesNotMatch(result.stdout,/private|\.env/);
+});
+
+test('prioritizes edited paths even beyond the 80-file cutoff', t => {
+  const {git, write, run} = fixture(t);
+  git('init','-q','-b','main');
+  for (let i = 0; i < 90; i++) write('file-' + i + '.js','');
+  write('z last.js','one');
+  git('add','.');
+  git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','baseline');
+  write('z last.js','changed');
+  assert.match(run('--stdout').stdout, /## Files\n\n- `z last.js`/);
+  const short = run('--stdout','--max-chars','512','--task','Fix search');
+  assert.equal(short.status, 0, short.stderr);
+  assert.ok(short.stdout.length <= 512);
+  assert.match(short.stdout, /Fix search.*M z last.js.*Trimmed/s);
+});
+
+test('respects exact limits and writes the same bounded Markdown as preview', t => {
+  const {file, write, run} = fixture(t);
+  for (let i = 0; i < 50; i++) write('sample-' + i + '.js','');
+  const full = run('--stdout').stdout;
+  assert.ok(full.length > 512);
+  assert.equal(run('--stdout','--max-chars',String(full.length)).stdout, full);
+  const preview = run('--stdout','--max-chars','512').stdout;
+  assert.equal(run('--max-chars','512').status, 0);
+  assert.equal(fs.readFileSync(file('CONTEXT.md'),'utf8'), preview);
+  assert.ok(preview.length <= 512);
+  assert.match(preview, /\n\n_Trimmed to fit --max-chars\._\n$/);
+});
+
+test('rejects invalid limits before creating output', t => {
+  const {file, run} = fixture(t);
+  for (const value of ['511','512.5','1e3','large']) {
+    const result = run('--max-chars',value);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr,/--max-chars/);
+  }
+  assert.ok(!fs.existsSync(file('CONTEXT.md')));
 });

@@ -11,6 +11,7 @@ const help = `Usage: contextport [directory] [options]
   --decision TEXT   Record a decision (repeatable)
   --issue TEXT      Known issue (repeatable)
   --next TEXT       Suggested next step (repeatable)
+  --max-chars N     Limit Markdown length (minimum 512)
   --stdout          Preview without writing
   --force           Replace an existing ContextPort handoff
   -h, --help        Show usage`;
@@ -19,14 +20,19 @@ try {
   const many = { type: 'string', multiple: true };
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     task: { type: 'string' }, decision: many, issue: many, next: many,
+    'max-chars': { type: 'string' },
     stdout: { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   }});
   if (values.help) {
     console.log(help);
   } else {
     if (positionals.length > 1) throw Error('Expected one project directory.');
+    const limit = values['max-chars'];
+    if (limit !== undefined && (!/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit)) || Number(limit) < 512)) {
+      throw Error('--max-chars must be a whole number of at least 512.');
+    }
     const root = fs.realpathSync(positionals[0] ?? '.');
-    const report = render(path.basename(root), scan(root), values);
+    const report = render(path.basename(root), scan(root), values, limit === undefined ? Infinity : Number(limit));
     if (values.stdout) process.stdout.write(report);
     else {
       const out = path.join(root, 'CONTEXT.md');
