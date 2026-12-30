@@ -1,16 +1,27 @@
 # ContextPort
 
+[![CLI tests](https://github.com/ILBMNY/contextport/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ILBMNY/contextport/actions/workflows/test.yml)
+[Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/ILBMNY/contextport/issues/new/choose) · [Example report](examples/search-handoff.md)
+
 Carry your work into a fresh coding session. ContextPort builds a Markdown handoff from a project directory and the notes you supply. The scanner runs locally and needs no model or API key.
 
-## Try the beta from any project
+## Try a sample first
 
-With Node.js 20 or newer and npm installed, open a terminal in the project you want to summarize. [Preview a sample handoff](examples/search-handoff.md) first.
+With Node.js 20+ and npm, run the built-in search example. The demo prints a Markdown handoff without scanning your working directory or loading project notes.
 
 ```sh
-npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/heads/feature/portable-beta contextport --stdout --stats --max-tokens 1500
+npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/heads/main contextport --demo --stats
 ```
 
-This downloads the review branch and its dependencies, then previews the handoff without writing to your project. The branch can change as the beta evolves. For a fixed version replace `refs/heads/feature/portable-beta` with a reviewed commit SHA. To save the report, omit `--stdout`.
+## Preview your own project
+
+Run the following in a project you trust. Check the preview for information you want to keep private.
+
+```sh
+npx --yes --package=https://codeload.github.com/ILBMNY/contextport/tar.gz/refs/heads/main contextport --stdout --stats --max-tokens 1500
+```
+
+These commands download the default branch and dependencies. For a fixed version replace `refs/heads/main` with a reviewed commit SHA. To save your project's report, omit `--stdout`.
 
 ## Try it from a checkout
 
@@ -105,4 +116,8 @@ These filters are not a secret detector. Source files and manifests above 512,00
 - [ ] Show deleted and renamed files while respecting exclusions.
 - [ ] Publish a reviewed npm release.
 
-See [Contributing](CONTRIBUTING.md) to help. Released under the [MIT license](LICENSE).
+## Help improve ContextPort
+
+Try the demo, reproduce a problem on a small fictional project, or choose a [starter task](CONTRIBUTING.md#starter-tasks). The [Contribution Desk](tools/README.md) companion shows open reviews and unassigned issues for a public GitHub project. It uses the GitHub API separately from the local CLI.
+
+Released under the [MIT license](LICENSE).
