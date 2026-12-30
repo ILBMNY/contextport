@@ -6,9 +6,11 @@ import { scan } from '../src/scan.js';
 import { fileCount, render } from '../src/render.js';
 import { projectNotes } from '../src/notes.js';
 import { count } from '../src/budget.js';
+import { demo } from '../src/demo.js';
 
 const help = `Usage: contextport [directory] [options]
 
+  --demo            Preview a built-in sample without scanning your files
   --init            Create editable .contextport/notes.json and exit
   --no-notes        Skip saved notes for this run
   --task TEXT       Current goal
@@ -27,7 +29,7 @@ const help = `Usage: contextport [directory] [options]
 try {
   const many = { type: 'string', multiple: true };
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-    init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
+    demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many,
     'max-chars': { type: 'string' },
     'max-tokens': { type: 'string' }, focus: many, stats: { type: 'boolean' },
@@ -42,14 +44,19 @@ try {
     if (positionals.length > 1) throw Error('Expected one project directory.');
     const chars = readLimit(values, 'max-chars', 512);
     const tokens = readLimit(values, 'max-tokens', 128);
-    const root = fs.realpathSync(positionals[0] ?? '.');
-    const notes = projectNotes(root, values);
+    if (values.demo && (positionals.length || values.init || values.force)) {
+      throw Error('--demo cannot be combined with a directory, --init or --force.');
+    }
+    const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
     if (values.init) {
+      projectNotes(root, values);
       console.log('Created .contextport/notes.json. Edit your notes, then run with --stdout to preview.');
     } else {
-      const data = scan(root, notes.task, values.focus);
-      const report = render(path.basename(root), data, notes, chars, tokens);
-      if (values.stats) console.error(fileCount(data.files.length) + ' scanned | ' + report.length +
+      const sample = values.demo ? demo(values) : null;
+      const notes = sample?.notes ?? projectNotes(root, values);
+      const data = sample?.data ?? scan(root, notes.task, values.focus);
+      const report = render(sample ? 'search-demo (example)' : path.basename(root), data, notes, chars, tokens);
+      if (values.stats) console.error(fileCount(data.files.length) + (sample ? ' in demo' : ' scanned') + ' | ' + report.length +
         ' characters | ' + count(report) + ' tokens (o200k_base)');
       writeReport(root, report, values);
     }
@@ -69,7 +76,7 @@ function readLimit(values, name, minimum) {
 }
 
 function writeReport(root, report, values) {
-  if (values.stdout) process.stdout.write(report);
+  if (values.stdout || values.demo) process.stdout.write(report);
   else {
     const out = path.join(root, 'CONTEXT.md');
     if (fs.existsSync(out)) {

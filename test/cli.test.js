@@ -21,6 +21,22 @@ function fixture(t) {
   return { write, file, run, git };
 }
 
+test('demo works without reading project notes or touching the current project', t => {
+  const {write, run, file} = fixture(t);
+  write('.contextport/notes.json','invalid');
+  write('private.js','// TODO');
+  const result = run('--demo','--stats','--focus','src/search.js','--max-tokens','160');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout,/search-demo.*Focus files.*src\/search.js/s);
+  assert.match(result.stderr,/4 files in demo/);
+  assert.ok(count(result.stdout) <= 160);
+  assert.doesNotMatch(result.stdout,/private/);
+  assert.deepEqual(fs.readdirSync(file('.')).sort(), ['.contextport','private.js']);
+  assert.equal(run('--demo','--init').status, 1);
+  assert.equal(run('--demo','--force').status, 1);
+  assert.equal(run('--demo','.').status, 1);
+});
+
 test('single-file preview reports matching counts without creating files', t => {
   const {write, run, file} = fixture(t);
   write('requirements.txt', 'requests==2.0');

@@ -1,5 +1,12 @@
 name: CLI tests
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: cli-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -26,6 +33,7 @@ jobs:
           npm install --prefix smoke --ignore-scripts --no-audit --no-fund "./$archive"
           cd smoke
           ./node_modules/.bin/contextport --version
+          ./node_modules/.bin/contextport --demo --max-tokens 256 | grep -F 'search-demo'
           ./node_modules/.bin/contextport --init --task "Check installation"
           ./node_modules/.bin/contextport --stdout --stats --focus package.json --max-tokens 256 > preview.md
           grep -F 'Check installation' preview.md

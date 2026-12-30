@@ -1,6 +1,6 @@
 {
   "name": "contextport",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "description": "Create a local Markdown project handoff for your next coding session.",
   "type": "module",
   "bin": {
@@ -22,5 +22,13 @@
     "ignore": "^7.0.18",
     "smol-toml": "^1.9.1"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ILBMNY/contextport.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ILBMNY/contextport/issues"
+  },
+  "homepage": "https://github.com/ILBMNY/contextport#readme"
 }
