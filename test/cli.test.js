@@ -230,3 +230,68 @@ test('summarizes Python and Rust dependencies without urls, versions or scripts'
   }
   assert.doesNotMatch(result.stdout,/private|http2|==2.0|0\.5/);
 });
+
+test('resume refreshes visible files and Git without mutating the saved checkpoint', t => {
+  const {write, run, file, git} = fixture(t);
+  git('init', '-q');
+  write('main.js','const value = 1');
+  write('hide.js','private content');
+  git('add','.');
+  git('-c','user.name=Test','-c','user.email=test@example.org','commit','-qm','initial');
+  const result = run('save','--task','Fix pagination','--next','Check page two');
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(git('status','--porcelain').toString(),'');
+  const read = () => fs.readFileSync(file('.contextport/checkpoint.json'),'utf8');
+  const before = read();
+  assert.doesNotMatch(before,/private content|const value/);
+  write('main.js','const value = 123');
+  write('new.js','');
+  write('.contextportignore','hide.js');
+  const resumed = run('resume');
+  assert.equal(resumed.status,0,resumed.stderr);
+  assert.match(resumed.stdout,/Fix pagination.*Check page two.*Updated: main\.js.*New: new\.js/s);
+  assert.match(resumed.stdout,/ M main\.js/);
+  assert.doesNotMatch(resumed.stdout,/hide\.js|checkpoint\.json/);
+  const compact = run('resume','--changes-only');
+  assert.equal(compact.status,0,compact.stderr);
+  assert.match(compact.stdout,/Updated: main\.js/);
+  assert.doesNotMatch(compact.stdout,/## Files|## Project map|## Git/);
+  assert.ok(count(compact.stdout) < count(resumed.stdout));
+  assert.equal(read(),before);
+  assert.ok(!fs.existsSync(file('CONTEXT.md')));
+  assert.equal(run('--init','--task','Another task').status,0);
+  assert.equal(run('save').status,0);
+  assert.match(run('resume').stdout,/Another task.*No new or updated visible files/s);
+  git('add','-f','.contextport/checkpoint.json');
+  assert.match(run('save').stderr,/untracked/);
+});
+
+test('switch respects output budgets and keeps notes optional across targets', t => {
+  const {write, run} = fixture(t);
+  write('main.js','');
+  assert.equal(run('save','--task','Saved goal').status,0);
+  for (const target of ['claude','codex','chatgpt','gemini']) {
+    const result = run('switch',target,'--max-tokens','128','--stats');
+    assert.equal(result.status,0,result.stderr);
+    assert.ok(result.stdout.toLowerCase().includes(target + ':'));
+    assert.match(result.stdout,/Saved goal/);
+    assert.ok(count(result.stdout) <= 128);
+    assert.match(result.stderr,/tokens/);
+  }
+  assert.doesNotMatch(run('resume','--no-notes').stdout,/Saved goal/);
+  assert.notEqual(run('switch','bogus').status,0);
+  assert.notEqual(run('save','--demo').status,0);
+});
+
+test('checkpoint reads and writes reject unknown formats and linked files', t => {
+  const {write, run, file} = fixture(t);
+  assert.match(run('resume').stderr,/save first/);
+  const name = '.contextport/checkpoint.json';
+  write(name,'{"format":"future"}');
+  assert.notEqual(run('save').status,0);
+  assert.match(run('resume').stderr,/unsupported/);
+  assert.equal(fs.readFileSync(file(name),'utf8'),'{"format":"future"}');
+  fs.linkSync(file(name),file('alias'));
+  assert.match(run('resume').stderr,/Unsafe/);
+  assert.match(run('save').stderr,/Unsafe/);
+});
