@@ -230,3 +230,18 @@ test('summarizes Python and Rust dependencies without urls, versions or scripts'
   }
   assert.doesNotMatch(result.stdout,/private|http2|==2.0|0\.5/);
 });
+
+test('Kotlin scripts report marker locations without leaking comments or ignored paths', t => {
+  const {write, run} = fixture(t);
+  write('build.gradle.kts', 'plugins {}\r\n// TODO private detail\r\n/* FIXME private detail */');
+  write('src/App.kt', '// BUG private detail');
+  write('.contextportignore', 'local.kts\n');
+  write('local.kts', '// TODO hidden');
+  write('sample.kts.txt', '// TODO unrelated');
+  const result = run('--stdout');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /TODO build\.gradle\.kts:2/);
+  assert.match(result.stdout, /FIXME build\.gradle\.kts:3/);
+  assert.match(result.stdout, /BUG src\/App\.kt:1/);
+  assert.doesNotMatch(result.stdout, /private detail|local\.kts|TODO sample/);
+});

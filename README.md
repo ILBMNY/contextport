@@ -80,7 +80,7 @@ Both limits include the trimming notice. If you use both, the report must fit bo
 
 ## What the scanner reads
 
-- Up to 80 file paths in the report, directory counts, entry points and up to 30 TODO, FIXME or BUG locations.
+- Up to 80 file paths in the report, directory counts, entry points and up to 30 TODO, FIXME or BUG locations. Kotlin source and scripts are both supported, including `build.gradle.kts`.
 - Up to ten Node.js, Python or Rust manifests. The report can include dependency names, scripts and runtime requirements. The scanner doesn't resolve imports or follow requirements includes.
 - At a Git root, the branch, five recent commit IDs and dates, and changes to scanned files still on disk. Deleted paths are missing and renames aren't tracked as pairs.
 

@@ -19,7 +19,6 @@ Check [open issues](https://github.com/ILBMNY/contextport/issues) and [pull requ
 
 | Task | Where to start | How to verify it |
 | --- | --- | --- |
-| Recognize Kotlin script markers | `src/scan.js` | A temporary `.kts` file with a TODO reports its line number without exposing the comment text. |
 | Summarize Go modules | `src/manifests.js` and `src/scan.js` | Handle both single and grouped requirements. Keep replacement paths and comments out of reports. |
 | Show tracked deletions | `src/scan.js` | Delete a tracked file in a temporary repository. Test that deleted credentials and ignored paths stay excluded. |
 
