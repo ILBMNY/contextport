@@ -5,6 +5,7 @@ import { load, compare } from './checkpoint.js';
 import { scan } from './scan.js';
 import { render } from './render.js';
 import { diffNotes } from './diff.js';
+import { tokenEncoding } from './budget.js';
 
 function bounded(value, min, max) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -36,9 +37,10 @@ export function openProject(directory) {
       if (typeof related !== 'boolean') throw Error('Expected a boolean for related.');
       return listRecords(root, query, { limit: String(limit), redact: true, related });
     },
-    resume({ id, maxTokens = 800, changesOnly = true, map = false } = {}) {
+    resume({ id, maxTokens = 800, changesOnly = true, map = false, encoding } = {}) {
       checkRoot();
       bounded(maxTokens, 128, 4096);
+      const selectedEncoding = tokenEncoding(encoding);
       if (id !== undefined && typeof id !== 'string') throw Error('Invalid checkpoint ID.');
       if (typeof changesOnly !== 'boolean') throw Error('Expected a boolean for changesOnly.');
       if (typeof map !== 'boolean' || (map && changesOnly)) throw Error('A code map needs changesOnly: false.');
@@ -48,6 +50,7 @@ export function openProject(directory) {
       data.warning = freshness(root, saved, data.branch);
       data.changesOnly = changesOnly;
       data.redact = true;
+      data.encoding = selectedEncoding;
       return render(path.basename(root), data, saved.notes, Infinity, maxTokens);
     }
   });

@@ -40,3 +40,20 @@ for (const limit of [128,256,512]) {
   console.log('Budget ' + limit + ' | ' + count(result) + ' tokens | ' + kept + '/4 selected facts');
   if (count(result) > limit || kept < facts.length) process.exitCode = 1;
 }
+
+// Include real report overhead: a target, a stale HEAD warning and a file delta.
+const handoff = {
+  task: 'Fix duplicate pages after retry in the search endpoint',
+  next: ['Run the empty cursor test before changing pagination'],
+  failed: ['Retrying the request duplicates page one'],
+  issue: ['Cursor repeats after timeout'],
+  decision: ['Keep one retry per cursor']
+};
+for (const target of ['claude','codex','chatgpt','gemini']) {
+  const warning = 'HEAD changed. Recheck saved assumptions and test results.';
+  const report = render('search-service', { ...data, target, warning }, handoff, 512, 128);
+  const retained = Object.values(handoff).flat().filter(value => report.includes(value)).length;
+  console.log('Handoff ' + target + ' | ' + count(report) + ' tokens | ' + retained + '/5 complete notes');
+  if (retained !== 5 || count(report) > 128 || report.length > 512 || !report.includes(warning) ||
+      !report.toLowerCase().includes(target + ':')) process.exitCode = 1;
+}

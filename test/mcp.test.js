@@ -31,6 +31,7 @@ test('public API scopes memory to one project and searches masked text', t => {
   assert.throws(() => project.resume({id:'../outside'}));
   assert.throws(() => project.search({limit:21}));
   assert.throws(() => project.resume({maxTokens:0}));
+  assert.throws(() => project.resume({encoding:'unknown'}));
   const result = project.resume({id:item.id,changesOnly:false});
   assert.match(result,/Updated: main.js/);
   assert.doesNotMatch(result,/privatevalue|hiddenBody|\.env/);
@@ -85,6 +86,10 @@ test('real MCP client lists, searches and resumes without writing', {timeout:300
     assert.match(output,/REDACTED/);
     assert.doesNotMatch(output,/privatevalue|\.env|## Files/);
     assert.ok(count(output) <= 128);
+    const alternate = await call('contextport_resume',{id:entry.id,maxTokens:128,encoding:'cl100k_base'});
+    assert.match(alternate.content[0].text,/Pagination/);
+    assert.ok(count(alternate.content[0].text,'cl100k_base') <= 128);
+    assert.equal((await call('contextport_resume',{encoding:'invalid'})).isError,true);
     for (const args of [{directory:'..'},{id:'../outside'},{maxTokens:999999},{redact:false}]) {
       const rejected = await call('contextport_resume',args);
       assert.equal(rejected.isError,true);

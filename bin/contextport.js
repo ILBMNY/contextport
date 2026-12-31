@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { scan } from '../src/scan.js';
 import { fileCount, render } from '../src/render.js';
 import { projectNotes } from '../src/notes.js';
-import { count } from '../src/budget.js';
+import { count, tokenEncoding } from '../src/budget.js';
 import { demo } from '../src/demo.js';
 import { compare } from '../src/checkpoint.js';
 import { bundle, receive, excerpts } from '../src/exchange.js';
@@ -46,7 +46,8 @@ const help = `Usage: contextport [directory] [options]
   --failed TEXT     Failed approach and reason (repeatable)
   --next TEXT       Suggested next step (repeatable)
   --max-chars N     Limit Markdown length (minimum 512)
-  --max-tokens N    Limit Markdown to N o200k_base tokens (minimum 128)
+  --max-tokens N    Limit Markdown to N tokens (minimum 128)
+  --encoding NAME   Token counting for budgets and stats (o200k_base or cl100k_base)
   --focus PATH      Prioritize a project-relative file or folder (repeatable)
   --stats           Print file, character and token counts to stderr
   -v, --version     Show installed version
@@ -67,6 +68,7 @@ try {
     at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
     interval: { type: 'string' }, once: { type: 'boolean' }, json: { type: 'boolean' }, redact: { type: 'boolean' },
     'max-chars': { type: 'string' },
+    encoding: { type: 'string' },
     'max-tokens': { type: 'string' }, focus: many, stats: { type: 'boolean' },
     version: { type: 'boolean', short: 'v' },
     stdout: { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
@@ -89,7 +91,7 @@ try {
     const noteFlags = ['task','decision','issue','next','failed','no-notes','mask-notes'];
     const listing = ['branch','limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
-    output.push('doc');
+    output.push('doc','encoding');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
@@ -107,6 +109,7 @@ try {
     if (positionals.length > 1) throw Error('Expected one project directory.');
     const chars = readLimit(values, 'max-chars', 512);
     const tokens = readLimit(values, 'max-tokens', 128);
+    const encoding = tokenEncoding(values.encoding);
     if (values.demo && (positionals.length || values.init || values.force)) {
       throw Error('--demo cannot be combined with a directory, --init or --force.');
     }
@@ -143,6 +146,7 @@ try {
       const notes = saved ? (values['no-notes'] ? {} : saved.notes) : sample?.notes ?? projectNotes(root, values);
       const data = sample?.data ?? scan(root, notes.task, values.focus, values.map);
       data.redact = values.redact;
+      data.encoding = encoding;
       if (values.doc) data.docs = excerpts(root, data.files, values.doc);
       if (saved) {
         data.checkpoint = compare(root, data.files, saved);
@@ -153,7 +157,7 @@ try {
       }
       const report = render(sample ? 'search-demo (example)' : path.basename(root), data, notes, chars, tokens);
       if (values.stats) console.error(fileCount(data.files.length) + (sample ? ' in demo' : ' scanned') + ' | ' + report.length +
-        ' characters | ' + count(report) + ' tokens (o200k_base)');
+        ' characters | ' + count(report, encoding) + ' tokens (' + encoding + ')');
       writeReport(root, report, values);
     }
   }

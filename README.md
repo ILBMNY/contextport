@@ -147,11 +147,14 @@ Use `--at ID` with `resume` or `switch` to inspect a specific save. The code sta
 | `--redact` | Mask common token formats, bearer values, password assignments and HTTP credentials in output. Review it yourself before sharing. This leaves local notes and checkpoints untouched. |
 | `--focus src/search.js` | Put a file or directory first, ahead of Git changes and task matches. Repeat for more paths. Missing or ignored paths cause an error. |
 | `--stats` | Print file, character and token counts to stderr. |
-| `--max-tokens 1500` | Limit the report to 1,500 tokens using `o200k_base`. Minimum 128. Other tokenizers may count differently. |
+| `--max-tokens 1500` | Limit the report to 1,500 tokens. Minimum 128. |
+| `--encoding cl100k_base` | Choose the tokenizer for the limit and stats. The default is `o200k_base`. Other tokenizers may count differently. |
 | `--max-chars 4000` | Limit the report to 4,000 UTF-16 code units. Minimum 512. |
 | `--force` | Replace a generated report, including manual edits. Saved notes stay intact. |
 
-Both limits include the trimming notice. If you use both, the report must fit both. Check the preview for omitted sections.
+Both limits include the trimming notice. If you use both, the report must fit both. When the first entry of each priority section won't fit, ContextPort tries short labels like Goal and Next. An ellipsis inside a note marks a shortened excerpt. Read the full note before acting on it. Tight budgets can still omit entries.
+
+Try `node bin/contextport.js --demo --stats --max-tokens 128 --encoding cl100k_base`. Switching the handoff target doesn't change the tokenizer. Set `encoding` on `project.resume` or `contextport_resume` for the same behavior in the API or MCP.
 
 ## What the scanner reads
 
