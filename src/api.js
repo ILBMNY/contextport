@@ -4,6 +4,7 @@ import { listRecords, freshness } from './memory.js';
 import { load, compare } from './checkpoint.js';
 import { scan } from './scan.js';
 import { render } from './render.js';
+import { diffNotes } from './diff.js';
 
 function bounded(value, min, max) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -24,6 +25,10 @@ export function openProject(directory) {
         fs.realpathSync(root) !== root) throw Error('Project directory changed. Reopen the project.');
   }
   return Object.freeze({
+    diff({ from, to } = {}) {
+      checkRoot();
+      return diffNotes(root, from, to);
+    },
     search({ query = '', limit = 5, related = false } = {}) {
       checkRoot();
       bounded(limit, 1, 20);

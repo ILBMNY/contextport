@@ -9,6 +9,7 @@ import { count } from '../src/budget.js';
 import { demo } from '../src/demo.js';
 import { compare } from '../src/checkpoint.js';
 import { bundle, receive, excerpts } from '../src/exchange.js';
+import { diffNotes, formatDiff } from '../src/diff.js';
 import { capture, freshness, history, select, watch } from '../src/memory.js';
 
 const help = `Usage: contextport [directory] [options]
@@ -23,6 +24,7 @@ const help = `Usage: contextport [directory] [options]
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
+  diff ID [directory]        Compare masked notes to latest or --to ID (supports --json)
   dashboard [directory]      Print a private, masked HTML snapshot to stdout
   search QUERY [directory]   Search notes, branches and commits using history options
   --related         Rank keywords and include notes with shared vocabulary
@@ -58,6 +60,7 @@ try {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
     field: many, doc: many, apply: { type: 'string' },
+    to: { type: 'string' },
     preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
     related: { type: 'boolean' }, map: { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
@@ -73,9 +76,9 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff'];
     const command = commands.includes(positionals[0]) && positionals.shift();
-    const input = command === 'import' && positionals.shift();
+    const input = (command === 'import' || command === 'diff') && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
     if (command === 'search' && !query?.trim()) throw Error('Expected a search query.');
     const target = command === 'switch' ? positionals.shift() : undefined;
@@ -87,7 +90,7 @@ try {
     const listing = ['branch','limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
     output.push('doc');
-    const options = { export: ['field','at','branch'], import: ['apply'],
+    const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
@@ -97,7 +100,7 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes']) {
+      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes','to']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -109,7 +112,10 @@ try {
     }
     if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'export') {
+    if (command === 'diff') {
+      const result = diffNotes(root, input, values.to);
+      console.log(values.json ? JSON.stringify(result, null, 2) : formatDiff(result));
+    } else if (command === 'export') {
       console.log(bundle(select(root, values).notes, values.field));
     } else if (command === 'import') {
       console.log(receive(root, input, values.apply));

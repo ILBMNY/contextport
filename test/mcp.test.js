@@ -38,6 +38,26 @@ test('public API scopes memory to one project and searches masked text', t => {
   assert.notEqual(spawnSync(process.execPath,[cli,'mcp']).status,0);
 });
 
+test('diff compares selected saves, masking before comparison and ignoring duplicate notes', t => {
+  const dir = sample(t);
+  const project = openProject(dir);
+  const from = project.search()[0].id;
+  const run = (...args) => execFileSync(process.execPath,[cli,...args,dir],{encoding:'utf8'});
+  run('save','--task','Pagination','--failed','token=changed','--decision','Use cursor','--decision','Use cursor');
+  const to = project.search({query:'Use cursor'})[0].id;
+  run('save','--task','New goal','--next','Review tests');
+  const diff = project.diff({from,to});
+  assert.deepEqual(diff.changes,[{field:'decision',added:['Use cursor'],removed:[]}]);
+  assert.deepEqual(JSON.parse(run('diff',from,'--to',to,'--json')),diff);
+  assert.deepEqual(project.diff({from:to,to:from}).changes,[{field:'decision',added:[],removed:['Use cursor']}]);
+  const output = run('diff',to);
+  assert.match(output,/\+ New goal/);
+  assert.match(output,/- Use cursor/);
+  assert.doesNotMatch(output,/changed|privatevalue|main\.js/);
+  assert.throws(() => project.diff({from,to:'../bad'}));
+  assert.throws(() => project.diff({}));
+});
+
 test('real MCP client lists, searches and resumes without writing', {timeout:30000}, async t => {
   const dir = sample(t);
   const before = fs.readFileSync(path.join(dir,'.contextport/checkpoint.json'));
@@ -46,11 +66,14 @@ test('real MCP client lists, searches and resumes without writing', {timeout:300
   await client.connect(transport);
   try {
     const {tools} = await client.listTools();
-    assert.deepEqual(tools.map(tool=>tool.name).sort(),['contextport_resume','contextport_search']);
+    assert.deepEqual(tools.map(tool=>tool.name).sort(),['contextport_diff','contextport_resume','contextport_search']);
     assert.ok(tools.every(tool=>tool.annotations.readOnlyHint));
     const call = (name,args) => client.callTool({name,arguments:args});
     const search = await call('contextport_search',{query:'pagination'});
     const [entry] = JSON.parse(search.content[0].text);
+    const diff = await call('contextport_diff',{from:entry.id});
+    assert.deepEqual(JSON.parse(diff.content[0].text).changes,[]);
+    assert.equal((await call('contextport_diff',{from:entry.id, directory:'..'})).isError,true);
     const related = await call('contextport_search',{query:'pagination error',related:true});
     assert.equal(JSON.parse(related.content[0].text)[0].reason,'keyword');
     const mapped = await call('contextport_resume',{changesOnly:false,map:true});

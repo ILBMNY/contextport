@@ -9,7 +9,20 @@ export interface CheckpointSummary {
   matchedTerms?: string[];
 }
 
+export interface CheckpointDiff {
+  from: string;
+  to: string | null;
+  branchChanged: boolean;
+  commitChanged: boolean;
+  changes: Array<{
+    field: 'task' | 'decision' | 'issue' | 'failed' | 'next';
+    removed: string[];
+    added: string[];
+  }>;
+}
+
 export interface ContextPortProject {
+  diff(options: { from: string; to?: string }): CheckpointDiff;
   search(options?: { query?: string; limit?: number; related?: boolean }): CheckpointSummary[];
   resume(options?: { id?: string; maxTokens?: number; changesOnly?: boolean; map?: boolean }): string;
 }
