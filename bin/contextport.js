@@ -16,6 +16,7 @@ const help = `Usage: contextport [directory] [options]
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
+  dashboard [directory]      Print a private, masked HTML snapshot to stdout
   search QUERY [directory]   Search notes, branches and commits using history options
   --related         Rank keywords and include notes with shared vocabulary
   --map             Show a JavaScript/TypeScript symbol and dependency map
@@ -63,7 +64,7 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard'];
     const command = commands.includes(positionals[0]) && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
     if (command === 'search' && !query?.trim()) throw Error('Expected a search query.');
@@ -75,7 +76,7 @@ try {
     const noteFlags = ['task','decision','issue','next','failed','no-notes'];
     const listing = ['branch','limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
-    const options = { mcp: [], save: noteFlags, watch: [...noteFlags,'interval','once'],
+    const options = { mcp: [], dashboard: [], save: noteFlags, watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
     if (command) {
@@ -95,7 +96,10 @@ try {
     }
     if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'mcp') {
+    if (command === 'dashboard') {
+      const { dashboard } = await import('../src/dashboard.js');
+      process.stdout.write(dashboard(root));
+    } else if (command === 'mcp') {
       const { serve } = await import('../src/mcp.js').catch(err => {
         if (err.code !== 'ERR_MODULE_NOT_FOUND') throw err;
         throw Error('MCP requires @modelcontextprotocol/sdk 1.x and zod 4.x. See README for installation.');
