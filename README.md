@@ -4,6 +4,8 @@ ContextPort saves your place when you switch coding chats. You jot down what you
 
 The CLI runs locally with Node.js 20+. Git is optional. No model or API key is required.
 
+[Switch between Claude Code and Codex](integrations/README.md) with a reviewed Markdown file or optional project skills.
+
 ## Try it
 
 This runs the [beta](https://github.com/ILBMNY/contextport/releases/tag/v0.2.0-beta.3) on four sample files. npm downloads the package and its dependencies. The demo doesn't read your project.
