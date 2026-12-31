@@ -1,0 +1,25 @@
+{
+  "name": "contextport-local",
+  "displayName": "ContextPort Local",
+  "description": "Find a local ContextPort checkpoint and preview a masked handoff.",
+  "publisher": "ILBMNY",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/ILBMNY/contextport.git" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "main": "./extension.cjs",
+  "files": ["extension.cjs", "README.md", "LICENSE"],
+  "contributes": {
+    "commands": [
+      { "command": "contextport.preview", "title": "ContextPort: Preview Current Handoff" },
+      { "command": "contextport.browse", "title": "ContextPort: Browse Saved Checkpoints" },
+      { "command": "contextport.find", "title": "ContextPort: Search Related Notes" },
+      { "command": "contextport.configure", "title": "ContextPort: Select Trusted CLI" }
+    ]
+  }
+}

@@ -196,3 +196,11 @@ The map considers up to 400 JS/TS files, 8 MiB of text total and 512,000 bytes p
 When a handoff exceeds its budget the formatter tries to keep one complete line each for the goal, next step, issue, failed attempt, focus and decision before spending room on longer lists. Review the trimming notice. A single long entry can still be left out.
 
 Run `node tools/benchmark.mjs` from this checkout to reproduce the small synthetic retrieval and token-budget checks. These fixtures test known cases, not real-world success rates.
+
+## Browse checkpoints locally
+
+Run `node bin/contextport.js dashboard ../my-app > private-history.html` from a checkout. Choose a new output path outside any shared repository because shell redirection overwrites existing files. Open the resulting file locally to filter checkpoints by branch, words or note type. Select a checkpoint for its notes and a resume command. This is a static snapshot. Generate another one after saving more work.
+
+The HTML contains all saved notes after best-effort credential masking. It excludes checkpoint file inventories and source text. Keep it private, just like the original notes.
+
+For a trusted local VS Code workspace, the [desktop extension](editors/vscode/README.md) opens masked previews, browses history and searches related notes using a CLI you explicitly select.
