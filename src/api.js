@@ -24,19 +24,21 @@ export function openProject(directory) {
         fs.realpathSync(root) !== root) throw Error('Project directory changed. Reopen the project.');
   }
   return Object.freeze({
-    search({ query = '', limit = 5 } = {}) {
+    search({ query = '', limit = 5, related = false } = {}) {
       checkRoot();
       bounded(limit, 1, 20);
       if (typeof query !== 'string' || query.length > 200) throw Error('Expected up to 200 characters.');
-      return listRecords(root, query, { limit: String(limit), redact: true });
+      if (typeof related !== 'boolean') throw Error('Expected a boolean for related.');
+      return listRecords(root, query, { limit: String(limit), redact: true, related });
     },
-    resume({ id, maxTokens = 800, changesOnly = true } = {}) {
+    resume({ id, maxTokens = 800, changesOnly = true, map = false } = {}) {
       checkRoot();
       bounded(maxTokens, 128, 4096);
       if (id !== undefined && typeof id !== 'string') throw Error('Invalid checkpoint ID.');
       if (typeof changesOnly !== 'boolean') throw Error('Expected a boolean for changesOnly.');
+      if (typeof map !== 'boolean' || (map && changesOnly)) throw Error('A code map needs changesOnly: false.');
       const saved = load(root, id);
-      const data = scan(root, saved.notes.task);
+      const data = scan(root, saved.notes.task, undefined, map);
       data.checkpoint = compare(root, data.files, saved);
       data.warning = freshness(root, saved, data.branch);
       data.changesOnly = changesOnly;
