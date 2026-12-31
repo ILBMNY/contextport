@@ -165,6 +165,16 @@ node bin/contextport.js resume ../my-app --branch main --changes-only --redact
 
 Use `--at ID` with `resume` or `switch` to inspect a specific save. The code stays on your current branch. If the branch or commit differs, check the warning before trusting earlier notes.
 
+To see what happened around a failure, take an ID from search and run `node bin/contextport.js timeline ID ../my-app`. The arrow marks your selected save. The two saves on each side come from the same branch. Use `--radius 1` through `--radius 10` to change that window. Add `--same-goal` to follow the exact task across interruptions. Each row includes the first failure, issue, decision and next step if available. Output is masked, including with `--json`.
+
+```sh
+node bin/contextport.js history ../my-app --branch main --goal "Fix pagination" --redact
+node bin/contextport.js search "cursor" ../my-app --commit abc1234 --redact
+node bin/contextport.js switch codex ../my-app --branch main --as-of 2026-01-31T15:00:00Z --redact
+```
+
+These filters work together on history, search, resume and switch. A date alone includes the entire UTC day. A timestamp includes saves up to that instant. Use at least seven hex digits for a commit. Resume and switch select the latest match and reject ambiguous commit prefixes. Pick either filters or `--at ID`. Historical notes are always compared with today's files.
+
 `watch` runs in the foreground, checks immediately, then saves when file metadata, notes or Git state change. It doesn't record your chats or terminal. Use `--once` for a single check. History stays in plaintext under `.contextport`. Saving stops at 100 archived checkpoints.
 
 ## Make room in history
@@ -242,10 +252,10 @@ Ask the agent to search for a bug and resume the matching checkpoint. The server
 
 - `contextport_search` accepts an optional query (up to 200 characters) and limit (1–20, default 5). Omit the query for the latest saves.
 - `contextport_resume` accepts an optional checkpoint ID, a token budget (`maxTokens`, 128–4096, default 800) and `changesOnly` (default true). Set it to false for the full project inventory.
-
+- `contextport_timeline` takes an `id`, optional `radius` and optional `sameGoal`. Offset zero is the selected checkpoint.
 - `contextport_diff` takes a starting checkpoint ID in `from` and an optional `to` ID. It returns changes in masked notes as JSON.
 
-All three tools mask common credentials. Search and resume can still expose notes, branch names, paths and project metadata to the client, which may send them to a model provider. Only connect trusted clients to trusted repositories. This is not an operating system sandbox. The server cannot save, switch projects or run a caller-supplied command.
+Search and resume support `branch`, `goal`, `commit` and `asOf` filters. All tools mask common credentials. They can still expose notes, branch names, paths and project metadata to the client, which may send them to a model provider. Only connect trusted clients to trusted repositories. The server cannot save, switch projects or run a caller-supplied command.
 
 ## Use the JavaScript API
 

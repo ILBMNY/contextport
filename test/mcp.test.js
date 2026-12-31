@@ -67,11 +67,17 @@ test('real MCP client lists, searches and resumes without writing', {timeout:300
   await client.connect(transport);
   try {
     const {tools} = await client.listTools();
-    assert.deepEqual(tools.map(tool=>tool.name).sort(),['contextport_diff','contextport_resume','contextport_search']);
+    assert.deepEqual(tools.map(tool=>tool.name).sort(),['contextport_diff','contextport_resume','contextport_search','contextport_timeline']);
     assert.ok(tools.every(tool=>tool.annotations.readOnlyHint));
     const call = (name,args) => client.callTool({name,arguments:args});
     const search = await call('contextport_search',{query:'pagination'});
     const [entry] = JSON.parse(search.content[0].text);
+    const timeline = await call('contextport_timeline',{id:entry.id,radius:1});
+    assert.equal(JSON.parse(timeline.content[0].text)[0].offset,0);
+    assert.doesNotMatch(timeline.content[0].text,/privatevalue|main\.js/);
+    assert.equal((await call('contextport_timeline',{id:entry.id,radius:11})).isError,true);
+    const beforeStart = await call('contextport_search',{asOf:'2000-01-01'});
+    assert.deepEqual(JSON.parse(beforeStart.content[0].text),[]);
     const diff = await call('contextport_diff',{from:entry.id});
     assert.deepEqual(JSON.parse(diff.content[0].text).changes,[]);
     assert.equal((await call('contextport_diff',{from:entry.id, directory:'..'})).isError,true);

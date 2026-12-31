@@ -33,7 +33,7 @@ Each new save moves the previous baseline into `.contextport/history/ID.json` be
 
 `history` orders saves newest first. `search "page retry"` matches all words as case-insensitive substrings across note fields, branch and commit. Task matches rank first, then recency. Both commands accept `--limit 1` through `--limit 101` (default 10), `--branch NAME`, `--json` and `--redact`. They do not print stored file lists. Old notes may still mention sensitive paths. With masking enabled, searches match masked note text. Branch filters still select exact branch names. Never use a secret as a query.
 
-By default resume uses the latest save across branches. Select a branch or an ID explicitly when needed. The comparison always uses the current working directory and its current exclusions. This is a memory of work, not a code backup.
+By default resume uses the latest save across branches. Select an ID or combine branch, task, commit and UTC cutoff filters. The comparison always uses the current working directory and its current exclusions. Timeline orders saves from one branch by recorded time. The offset measures checkpoints, not minutes. Records without a branch share a single unlabelled group.
 
 ## Retired checkpoints
 

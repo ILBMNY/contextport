@@ -7,6 +7,7 @@ import { scan } from './scan.js';
 import { rankRelated } from './rank.js';
 import { maskedNotes } from './exchange.js';
 import { linkEvidence } from './evidence.js';
+import { matching } from './navigation.js';
 
 const clean = value => String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ');
 
@@ -16,8 +17,9 @@ export function listRecords(root, query, flags) {
   const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
   let rows = [];
   const candidates = [];
+  const matches = matching(flags);
   for (const item of checkpoints(root)) {
-    if (flags.branch && item.branch !== flags.branch) continue;
+    if (!matches(item)) continue;
     const { id, savedAt, branch, commit, notes } = item;
     const display = value => flags.redact ? redact(clean(value)) : clean(value);
     const title = display(notes.task).toLowerCase();
@@ -45,19 +47,6 @@ export function history(root, query, flags) {
   return results.map(r => [r.id ?? 'latest', r.savedAt, r.branch, r.commit?.slice(0,10),
     r.task, r.match !== r.task && r.match, r.reason && '[' + r.reason + ': ' + r.matchedTerms.join(', ') + ']']
     .filter(Boolean).join('  ')).join('\n') || 'No matching checkpoints.';
-}
-
-export function select(root, flags) {
-  if (!flags.branch) return load(root, flags.at);
-  if (flags.at) throw Error('Choose either --at or --branch.');
-  let selected;
-  for (const item of checkpoints(root)) {
-    if (item.branch === flags.branch && (!selected || Date.parse(item.savedAt) > Date.parse(selected.savedAt))) {
-      selected = item;
-    }
-  }
-  if (!selected) throw Error('No checkpoint for that branch.');
-  return selected;
 }
 
 export function freshness(root, saved, currentBranch) {
