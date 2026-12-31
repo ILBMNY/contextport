@@ -4,7 +4,7 @@ import path from 'node:path';
 const fields = ['task', 'decision', 'issue', 'next'];
 const location = '.contextport/notes.json';
 
-function validate(notes) {
+export function validate(notes) {
   if (!notes || typeof notes !== 'object' || Array.isArray(notes)) {
     throw Error(location + ' must contain a JSON object.');
   }
@@ -30,12 +30,13 @@ export function projectNotes(root, flags) {
     const initial = { task: '', decision: [], issue: [], next: [], ...supplied };
     validate(initial);
     if (!fs.statSync(root).isDirectory()) throw Error('Expected a project directory.');
-    if (fs.lstatSync(dir, { throwIfNoEntry: false })) {
+    const existing = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (existing && (!existing.isDirectory() || fs.lstatSync(file, { throwIfNoEntry: false }))) {
       throw Error('.contextport already exists. Edit ' + location + ' directly.');
     }
-    fs.mkdirSync(dir, { mode: 0o700 });
+    if (!existing) fs.mkdirSync(dir, { mode: 0o700 });
     const opts = { flag: 'wx', mode: 0o600 };
-    fs.writeFileSync(path.join(dir, '.gitignore'), '*\n', opts);
+    ensureIgnored(dir);
     fs.writeFileSync(file, JSON.stringify(initial, null, 2) + '\n', opts);
     return initial;
   }
@@ -53,4 +54,14 @@ export function projectNotes(root, flags) {
   catch { throw Error('Cannot read ' + location + '. Check JSON syntax or use --no-notes.'); }
   validate(saved);
   return { ...saved, ...supplied };
+}
+
+export function ensureIgnored(dir) {
+  const file = path.join(dir, '.gitignore');
+  const info = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!info) fs.writeFileSync(file, '*\n', { flag: 'wx', mode: 0o600 });
+  else if (!info.isFile() || info.nlink !== 1 || info.size > 3 ||
+           !/^\*\r?\n?$/.test(fs.readFileSync(file, 'utf8'))) {
+    throw Error('Expected .contextport/.gitignore to contain just *');
+  }
 }

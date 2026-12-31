@@ -14,11 +14,25 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   function section(title, body) {
     if (body) lines.push('', '## ' + title, '', body);
   }
+  if (data.target) {
+    const guidance = {
+      claude: 'Claude: Check the relevant files before proposing a patch. Flag assumptions from the notes.',
+      codex: 'Codex: Check the working tree first. Preserve unrelated edits and identify a focused test.',
+      chatgpt: 'ChatGPT: Ask for any missing code or test output before suggesting edits.',
+      gemini: 'Gemini: Compare the goal with the changed paths. Identify the smallest example needed to verify the issue.'
+    };
+    lines.push('', guidance[data.target]);
+  }
   section('Current goal', notes.task && code(notes.task));
+  if (data.checkpoint) {
+    section('Next steps', list(notes.next));
+    section('Since ' + data.checkpoint.at, list(data.checkpoint.delta) || 'No new or updated visible files.');
+  }
   section('Focus files', list(data.focusFiles, 12));
   section('Decisions', list(notes.decision));
   section('Known issues', list(notes.issue));
-  section('Next steps', list(notes.next));
+  if (!data.checkpoint) section('Next steps', list(notes.next));
+  if (data.changesOnly) return fitReport(lines.join('\n') + '\n', limit, tokens);
   section('Task matches', list(data.related));
   section('Git', [branch && 'Branch ' + code(branch),
     changes && (changes.length ? 'Changes in scanned files\n\n' + list(changes) : 'No changes in scanned files.'),

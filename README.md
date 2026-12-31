@@ -64,6 +64,25 @@ node bin/contextport.js ../my-app --stdout --stats --max-tokens 1500
 
 The CLI loads these plain-text notes on each run. Use `--no-notes` to skip them. Command-line values override the matching fields for one run. Each entry can contain up to 200 characters, with up to 30 entries per list.
 
+## Pick up where you left off
+
+These commands run from the source checkout. The tagged beta above predates checkpoints.
+
+```sh
+node bin/contextport.js save ../my-app --task "Fix pagination" --decision "Keep cursors" --next "Test page two"
+# Edit some files in ../my-app, then check what changed.
+node bin/contextport.js resume ../my-app --changes-only --stats
+node bin/contextport.js switch codex ../my-app --max-tokens 800
+```
+
+`save` replaces one local checkpoint with the current notes and file metadata. Each save starts from `notes.json` and the flags you supply. Put ongoing decisions in `notes.json` so they survive the next save.
+
+`resume` prints the saved notes alongside a fresh scan. Use `--changes-only` for the goal, next steps, notes and changed paths without the full inventory. Use `--no-notes` to omit notes. Neither command restores code.
+
+`switch` adds a short starting prompt for `claude`, `codex`, `chatgpt` or `gemini`. Review the Markdown and paste it into the target chat. No API, login, chat history or automatic upload is involved.
+
+The [checkpoint format](docs/checkpoints.md) explains privacy and change detection. The [ContextPort skill](skills/contextport/SKILL.md) shows agents how to save and verify a handoff.
+
 ## Options
 
 | Flag | Effect |

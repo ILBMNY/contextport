@@ -1,0 +1,4 @@
+interface:
+  display_name: "ContextPort"
+  short_description: "Save and resume local coding handoffs"
+  default_prompt: "Use $contextport to resume my last checkpoint and verify what changed."
