@@ -24,7 +24,13 @@ export interface CheckpointDiff {
 export interface ContextPortProject {
   diff(options: { from: string; to?: string }): CheckpointDiff;
   search(options?: { query?: string; limit?: number; related?: boolean }): CheckpointSummary[];
-  resume(options?: { id?: string; maxTokens?: number; changesOnly?: boolean; map?: boolean }): string;
+  resume(options?: {
+    id?: string;
+    maxTokens?: number;
+    changesOnly?: boolean;
+    map?: boolean;
+    encoding?: 'o200k_base' | 'cl100k_base';
+  }): string;
 }
 
 export declare function openProject(directory: string): Readonly<ContextPortProject>;
