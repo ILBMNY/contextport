@@ -393,3 +393,92 @@ test('watch preserves one-off notes on the same branch without a notes file', t 
   assert.match(run('watch','--once','--no-notes').stdout,/Saved/);
   assert.doesNotMatch(run('resume').stdout,/Retry loop/);
 });
+
+test('preview never writes and opt-in masking protects new manual and watched notes', t => {
+  const { file, run, write } = fixture(t);
+  write('a.txt','local');
+  const args = ['--task','password=example','--issue','Bearer private'];
+  const preview = run('save','--preview',...args);
+  assert.deepEqual(JSON.parse(preview.stdout), {
+    notes:{task:'password=[REDACTED]',issue:['Bearer [REDACTED]']},fileCount:1,maskOnSave:false
+  });
+  assert.ok(!fs.existsSync(file('.contextport')));
+  assert.equal(run('save','--mask-notes',...args).status,0);
+  const saved = () => fs.readFileSync(file('.contextport/checkpoint.json'),'utf8');
+  assert.doesNotMatch(saved(),/example|private/);
+  assert.equal(run('watch','--once','--mask-notes','--next','token=private').status,0);
+  assert.doesNotMatch(saved(),/example|private/);
+  assert.deepEqual(JSON.parse(saved()).notes.next,['token=[REDACTED]']);
+  assert.equal(run('watch','--once','--preview').status,1);
+});
+
+test('share selected notes across projects with review before writing', t => {
+  const { write, run, file } = fixture(t);
+  write('private.js', 'source');
+  write('other/file.txt', 'local copy');
+  assert.equal(run('save','--task','fix retries','--next','token=superprivate','--failed','internal').status, 0);
+  const transfer = run('export');
+  assert.equal(transfer.status, 0, transfer.stderr);
+  assert.deepEqual(JSON.parse(transfer.stdout), {format:'contextport-notes/1',
+    notes:{task:'fix retries', next:['token=[REDACTED]']}});
+  assert.deepEqual(JSON.parse(run('export','--field','failed').stdout).notes, {failed:['internal']});
+  assert.equal(run('export','--field','files').status, 1);
+  write('bundle.json', transfer.stdout);
+  const preview = run('import','bundle.json','other');
+  const code = preview.stdout.match(/--apply ([a-f0-9]{24})/)[1];
+  assert.ok(!fs.existsSync(file('other/.contextport')));
+  assert.equal(run('import','bundle.json','--apply',code).status, 1);
+  write('bundle.json', transfer.stdout.replace('fix retries','modified'));
+  assert.equal(run('import','bundle.json','other','--apply',code).status, 1);
+  assert.ok(!fs.existsSync(file('other/.contextport')));
+  write('bundle.json', transfer.stdout);
+  run('--init','other','--task','original');
+  run('save','other');
+  const result = run('import','bundle.json','other','--apply',code);
+  assert.equal(result.status, 0, result.stderr);
+  const report = run('switch','codex','other','--stdout');
+  assert.match(report.stdout, /fix retries/);
+  assert.match(report.stdout, /file\.txt/);
+  assert.doesNotMatch(report.stdout, /private\.js|internal|superprivate/);
+  assert.match(run('history','other').stdout, /original/);
+  assert.match(run('other','--stdout').stdout, /original/);
+});
+
+test('reject malformed, oversized or unexpected bundle data and sanitize terminal controls', t => {
+  const { write, run, file } = fixture(t);
+  const format = 'contextport-notes/1';
+  for (const bad of ['{', 'x'.repeat(160001), {format,notes:{task:'x'},files:[]},
+    {format,notes:{next:'no'}}, {format,notes:{task:'x',extra:'no'}}, {format,notes:{}},
+    {format:'other',notes:{task:'x'}}]) {
+    write('notes.json', typeof bad === 'string' ? bad : JSON.stringify(bad));
+    assert.equal(run('import','notes.json').status, 1);
+  }
+  write('notes.json',JSON.stringify({format,notes:{task:'\x1b[2Jsecret=private'}}));
+  const preview = run('import','notes.json');
+  assert.match(preview.stdout,/REDACTED/);
+  assert.doesNotMatch(preview.stdout,/private|\x1b/);
+  assert.ok(!fs.existsSync(file('.contextport')));
+});
+
+test('document excerpts require explicit visible ranges and respect budgets', t => {
+  const { write, run } = fixture(t);
+  write('docs/how.md','private text\r\nretry twice\r\ntoken=superprivate\r\nnever show');
+  write('hidden.md','hidden text');
+  write('.contextportignore','hidden.md\n');
+  write('raw.txt','ab\0cd');
+  assert.doesNotMatch(run('--stdout').stdout,/retry twice/);
+  const args = ['--doc','docs/how.md#L2-L3','--stdout'];
+  const result = run(...args);
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/L2 retry twice/);
+  assert.match(result.stdout,/L3 token=\[REDACTED\]/);
+  assert.doesNotMatch(result.stdout,/private text|never show|superprivate/);
+  run('save','--task','test');
+  const switched = run('switch','claude',...args,'--max-chars','512');
+  assert.match(switched.stdout,/L2 retry twice/);
+  assert.ok(switched.stdout.length <= 512);
+  for (const path of ['hidden.md#L1','../how.md#L1','docs/how.md#L5','docs/how.md#L2-L1','raw.txt#L1']) {
+    assert.equal(run('--stdout','--doc',path).status,1);
+  }
+  assert.equal(run('resume','--changes-only',...args).status,1);
+});

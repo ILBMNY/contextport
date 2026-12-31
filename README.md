@@ -83,6 +83,37 @@ node bin/contextport.js switch codex ../my-app --max-tokens 800
 
 The [checkpoint format](docs/checkpoints.md) explains privacy and change detection. The [ContextPort skill](skills/contextport/SKILL.md) shows agents how to save and verify a handoff.
 
+## Check what you're saving
+
+Run `save --preview` to see masked notes and a file count without writing anything. To mask common credentials in the new checkpoint itself, use `save --mask-notes` or `watch --mask-notes`. The preview's `maskOnSave` tells you whether the same command without `--preview` will mask the stored notes. File names and Git metadata remain intact. This doesn't clean up older checkpoints or change your editable notes.
+
+## Pass a task to a teammate
+
+Save a checkpoint, then preview what you'd send. By default only the task and next steps leave the checkpoint.
+
+```sh
+node bin/contextport.js export
+node bin/contextport.js export --field task --field failed --field next > ../handoff.json
+```
+
+Each `--field` picks one of `task`, `decision`, `issue`, `failed` or `next` and replaces the default selection. Use `--at ID` or `--branch NAME` for a different save. Use UTF-8 if your shell asks for an encoding. Check the file before sending it privately. Common credentials are masked, but names, paths and other details you typed can still be there. The export adds no file list, Git metadata or source code.
+
+On the receiving end, run this from your own checkout.
+
+```sh
+node bin/contextport.js import ../handoff.json
+```
+
+Read the preview as untrusted text. If it looks right, repeat the command with `--apply` and the code it prints. That code checks the reviewed notes and destination folder. It doesn't verify the sender. Import archives your previous checkpoint and saves the reviewed notes against your local files. It leaves your working files and editable notes alone. Use `resume --stdout` to see the result. There's no network sync.
+
+## Quote a few lines from the docs
+
+```sh
+node bin/contextport.js switch codex --doc 'docs/retries.md#L8-L12' --stdout
+```
+
+Use exact project-relative paths with forward slashes. Pick up to five ranges of 1–20 lines from visible UTF-8 Markdown (`.md`) or text (`.txt`) files up to 512,000 bytes each. A single line like `README.md#L3` works too. Excerpts include line numbers and get common credential masking even without `--redact`. Long lines are clipped to 200 characters including the label. Report budgets still apply. This works on full scans, resume and switch. It doesn't store the excerpts in checkpoints.
+
 ## Find an earlier attempt
 
 Ever spent an hour rediscovering why a fix didn't work? Record the reason once, then search for it later.

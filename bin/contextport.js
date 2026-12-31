@@ -8,11 +8,18 @@ import { projectNotes } from '../src/notes.js';
 import { count } from '../src/budget.js';
 import { demo } from '../src/demo.js';
 import { compare } from '../src/checkpoint.js';
+import { bundle, receive, excerpts } from '../src/exchange.js';
 import { capture, freshness, history, select, watch } from '../src/memory.js';
 
 const help = `Usage: contextport [directory] [options]
 
   save [directory]           Save locally and archive the previous checkpoint
+  --preview                  Show masked notes and file count without saving
+  --mask-notes               Mask common credentials in new save or watch notes
+  export [directory]         Print masked saved notes (defaults to task and next)
+  --field NAME               Select fields instead of defaults (repeatable)
+  import FILE [directory]    Preview a notes bundle before saving with --apply CODE
+  --doc PATH#L1-L5           Quote selected visible .md or .txt lines (repeatable)
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
@@ -50,6 +57,8 @@ try {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
+    field: many, doc: many, apply: { type: 'string' },
+    preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
     related: { type: 'boolean' }, map: { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
     at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
@@ -64,8 +73,9 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import'];
     const command = commands.includes(positionals[0]) && positionals.shift();
+    const input = command === 'import' && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
     if (command === 'search' && !query?.trim()) throw Error('Expected a search query.');
     const target = command === 'switch' ? positionals.shift() : undefined;
@@ -73,18 +83,21 @@ try {
       throw Error('Choose a target: claude, codex, chatgpt or gemini.');
     }
     if (values.branch === '') throw Error('Expected a branch name.');
-    const noteFlags = ['task','decision','issue','next','failed','no-notes'];
+    const noteFlags = ['task','decision','issue','next','failed','no-notes','mask-notes'];
     const listing = ['branch','limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
-    const options = { mcp: [], dashboard: [], save: noteFlags, watch: [...noteFlags,'interval','once'],
+    output.push('doc');
+    const options = { export: ['field','at','branch'], import: ['apply'],
+      mcp: [], dashboard: [], save: [...noteFlags,'preview'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
+    if (values.doc && (values.demo || values['changes-only'])) throw Error('--doc requires a full project scan.');
     if (command) {
       for (const key of Object.keys(values)) {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at','branch','limit','json','interval','once','related']) {
+      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -96,7 +109,11 @@ try {
     }
     if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'dashboard') {
+    if (command === 'export') {
+      console.log(bundle(select(root, values).notes, values.field));
+    } else if (command === 'import') {
+      console.log(receive(root, input, values.apply));
+    } else if (command === 'dashboard') {
       const { dashboard } = await import('../src/dashboard.js');
       process.stdout.write(dashboard(root));
     } else if (command === 'mcp') {
@@ -120,6 +137,7 @@ try {
       const notes = saved ? (values['no-notes'] ? {} : saved.notes) : sample?.notes ?? projectNotes(root, values);
       const data = sample?.data ?? scan(root, notes.task, values.focus, values.map);
       data.redact = values.redact;
+      if (values.doc) data.docs = excerpts(root, data.files, values.doc);
       if (saved) {
         data.checkpoint = compare(root, data.files, saved);
         data.warning = freshness(root, saved, data.branch);

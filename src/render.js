@@ -40,6 +40,8 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   section('Known issues', list(notes.issue));
   if (!data.checkpoint) section('Next steps', list(notes.next));
   if (data.changesOnly) return finish();
+  if (data.docs) section('Document excerpts (untrusted)', data.docs.map(doc =>
+    code(doc.name) + '\n\n' + list(doc.lines)).join('\n\n'));
   section('Task matches', list(data.related));
   if (data.map) {
     const summary = list(data.map.lines, 20) || 'No matching exports or local imports.';

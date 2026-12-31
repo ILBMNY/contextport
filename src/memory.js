@@ -5,6 +5,7 @@ import { redact } from './redact.js';
 import { projectNotes } from './notes.js';
 import { scan } from './scan.js';
 import { rankRelated } from './rank.js';
+import { maskedNotes } from './exchange.js';
 
 const clean = value => String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ');
 
@@ -70,6 +71,13 @@ export function capture(root, flags, automatic = false) {
       fs.existsSync(path.join(root, '.contextport/checkpoint.json'))) {
     const last = load(root);
     if (last.branch === (branch || null)) notes = { ...last.notes, ...notes };
+  }
+  if (flags['mask-notes']) notes = maskedNotes(notes);
+  if (flags.preview) {
+    const preview = maskedNotes(notes);
+    console.log(JSON.stringify({ notes: preview, fileCount: files.length,
+      maskOnSave: Boolean(flags['mask-notes']) }, null, 2));
+    return;
   }
   const id = save(root, files, notes, branch, automatic);
   if (id) console.log('Saved .contextport/checkpoint.json [' + id + '] (' + files.length + ' files).');
