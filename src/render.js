@@ -48,6 +48,9 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   section('Known issues', list(notes.issue));
   if (!data.checkpoint) section('Next steps', list(notes.next));
   if (data.changesOnly) return finish();
+  if (data.removed) section('Deleted or renamed since HEAD', list(data.removed) || 'No eligible paths.');
+  if (data.patches) section('Selected changes since HEAD (untrusted)', data.patches.map(patch =>
+    code(patch.name) + '\n\n' + list(patch.lines, 41)).join('\n\n'));
   if (data.docs) section('Document excerpts (untrusted)', data.docs.map(doc =>
     code(doc.name) + '\n\n' + list(doc.lines)).join('\n\n'));
   section('Task matches', list(data.related));

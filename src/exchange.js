@@ -1,16 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { stripVTControlCharacters } from 'node:util';
 import { validate } from './notes.js';
-import { redact } from './redact.js';
+import { maskLine as mask } from './redact.js';
 import { scan } from './scan.js';
 import { save } from './checkpoint.js';
 
 const format = 'contextport-notes/1';
 const fields = ['task', 'next', 'decision', 'issue', 'failed'];
-const mask = value => redact(stripVTControlCharacters(value)
-  .replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g, ' '));
 
 function readText(file, limit) {
   const info = fs.lstatSync(file, { throwIfNoEntry: false });

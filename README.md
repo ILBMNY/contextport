@@ -114,6 +114,21 @@ node bin/contextport.js switch codex --doc 'docs/retries.md#L8-L12' --stdout
 
 Use exact project-relative paths with forward slashes. Pick up to five ranges of 1–20 lines from visible UTF-8 Markdown (`.md`) or text (`.txt`) files up to 512,000 bytes each. A single line like `README.md#L3` works too. Excerpts include line numbers and get common credential masking even without `--redact`. Long lines are clipped to 200 characters including the label. Report budgets still apply. This works on full scans, resume and switch. It doesn't store the excerpts in checkpoints.
 
+## Show a change from Git
+
+From the root of a trusted repository with a commit, try either of these.
+
+```sh
+node bin/contextport.js --git-changes --stdout
+node bin/contextport.js switch codex --patch src/retry.js --max-tokens 900
+```
+
+`--git-changes` adds deletions and Git-detected renames against HEAD. Both paths of a rename must pass the current filters. Old paths with missing parent directories are skipped because their ignore rules may be gone. Git may treat a move as a deletion and an untracked file until you stage the new path.
+
+`--patch` quotes added and removed lines from a tracked file, including staged and unstaged edits relative to HEAD. Minus lines use the old line numbers. Plus lines use the new ones. Choose up to five exact project-relative paths with forward slashes. Each excerpt shows up to 40 changes, clipped to 200 characters per line. A newly added file can show up as entirely new. Common credentials are masked, but deleted lines may still contain private data. Check the preview before sharing.
+
+Both flags work on full reports, including resume and switch. They don't add source code to checkpoints. Files over 512,000 bytes, linked files and binary patches are unsupported. Git output is limited to 1 MiB per request.
+
 ## What changed since the last handoff?
 
 Pick a checkpoint ID from `history`, then run `node bin/contextport.js diff ID` to compare it with the latest save. Add `--to SECOND_ID` for two specific saves or `--json` for a script.
@@ -160,7 +175,7 @@ Try `node bin/contextport.js --demo --stats --max-tokens 128 --encoding cl100k_b
 
 - Up to 80 file paths in the report, directory counts, entry points and up to 30 TODO, FIXME or BUG locations.
 - Up to ten Node.js, Python or Rust manifests. The report can include dependency names, scripts and runtime requirements. The scanner doesn't resolve imports or follow requirements includes.
-- At a Git root, the branch, five recent commit IDs and dates, and changes to scanned files still on disk. Deleted paths are missing and renames aren't tracked as pairs.
+- At a Git root, the branch, five recent commit IDs and dates, and changes to scanned files still on disk. Use `--git-changes` for eligible deleted and renamed paths.
 
 ## Privacy
 
