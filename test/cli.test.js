@@ -21,6 +21,21 @@ function fixture(t) {
   return { write, file, run, git };
 }
 
+test('Kotlin scripts report marker locations without leaking comments or ignored paths', t => {
+  const {write, run} = fixture(t);
+  write('build.gradle.kts', 'plugins {}\r\n// TODO private detail\r\n/* FIXME private detail */');
+  write('src/App.kt', '// BUG private detail');
+  write('.contextportignore', 'local.kts\n');
+  write('local.kts', '// TODO hidden');
+  write('sample.kts.txt', '// TODO unrelated');
+  const result = run('--stdout');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /TODO build\.gradle\.kts:2/);
+  assert.match(result.stdout, /FIXME build\.gradle\.kts:3/);
+  assert.match(result.stdout, /BUG src\/App\.kt:1/);
+  assert.doesNotMatch(result.stdout, /private detail|local\.kts|TODO sample/);
+});
+
 test('demo works without reading project notes or touching the current project', t => {
   const {write, run, file} = fixture(t);
   write('.contextport/notes.json','invalid');

@@ -6,7 +6,7 @@ import { manifestNames, summarize } from './manifests.js';
 import { prioritize } from './prioritize.js';
 
 const skip = /^(?:\.git|\.svn|\.hg|node_modules|dist|build|target|coverage|\.next|\.venv|__pycache__|\.ssh|\.aws|\.env.*|\.npmrc|\.netrc|id_rsa.*|id_ed25519.*|.*(?:secret|credential).*|.*\.(?:pem|key|p12|pfx)|CONTEXT\.md)$/i;
-const sources = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|cs|cpp|php|swift|kt)$/i;
+const sources = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|cs|cpp|php|swift|kts?)$/i;
 
 function read(file, rules = false) {
   try {
