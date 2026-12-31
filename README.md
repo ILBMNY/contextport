@@ -189,6 +189,22 @@ Check the IDs and timestamps, then repeat with `--apply` and the code from the p
 
 Run `node bin/contextport.js retention` to list retired IDs. Use `retention --restore ID` to preview moving one back into history. Confirm with the new code. You'll need a free history slot. Restoring a save leaves your latest checkpoint and code alone.
 
+## Send just the files that matter
+
+For a handoff about one folder, try this from a project root. Replace the paths with your own.
+
+```sh
+node bin/contextport.js --only src/search --only test/search.js --tree --stdout
+node bin/contextport.js switch codex --only src --source 'src/search.js#L3-L8' --receipt --max-tokens 600
+git diff --name-only --diff-filter=AM -z HEAD | node bin/contextport.js --paths-from-stdin --no-notes --stdout
+```
+
+- `--only` restricts the file inventory, change list, code map, markers, manifests and excerpt selection. Project notes, branch and commit metadata can still mention other work. Use `--no-notes` to skip notes. Check the preview before sharing.
+- `--paths-from-stdin` adds UTF-8 paths separated by newlines or NUL bytes. Use NUL for unusual file names. Empty input, unmatched paths and ignored paths stop the command. Limit the input to 1 MiB and the combined selection to 10,000 distinct paths. Leave out `--git-changes` when restricting paths.
+- `--tree` shows the first 80 ranked files as a nested list, with up to 160 entries including folders.
+- `--source` quotes an exact range of 1–20 lines. Repeat up to five times. It accepts common source extensions including JS, TS, Python, Go and Rust. Use visible, single-link UTF-8 files up to 512,000 bytes. Only request lines you can share. Common credentials are masked and each line is limited to 200 characters including its label.
+- `--receipt` writes JSON to stderr with the final token count, file count, and visible line counts for each selected patch, document or source excerpt. Excerpt tokens count the displayed file name and lines separately from surrounding headings. Counts may differ from the total because tokenization depends on surrounding text. The receipt includes file names. It doesn't repeat source lines or notes. Use it in place of `--stats`.
+
 ## Options
 
 | Flag | Effect |

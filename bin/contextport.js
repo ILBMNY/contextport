@@ -13,6 +13,8 @@ import { diffNotes, formatDiff } from '../src/diff.js';
 import { retention } from '../src/retention.js';
 import { capture, freshness, history, watch } from '../src/memory.js';
 import { select, timeline, formatTimeline } from '../src/navigation.js';
+import { inputPaths } from '../src/scope.js';
+import { receipt } from '../src/receipt.js';
 
 const help = `Usage: contextport [directory] [options]
 
@@ -24,6 +26,11 @@ const help = `Usage: contextport [directory] [options]
   --field NAME               Select fields instead of defaults (repeatable)
   import FILE [directory]    Preview a notes bundle before saving with --apply CODE
   --doc PATH#L1-L5           Quote selected visible .md or .txt lines (repeatable)
+  --source PATH#L1-L5        Quote selected source lines with masking (repeatable)
+  --only PATH                Restrict inventory to a visible file or folder (repeatable)
+  --paths-from-stdin         Add exact newline or NUL-separated paths to the selection
+  --tree                     Show a nested tree instead of a flat file list
+  --receipt                  Print JSON counts and excerpt costs to stderr
   --patch FILE               Quote changed lines against HEAD (repeatable)
   --git-changes              Include visible deletions and renames against HEAD
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
@@ -72,6 +79,8 @@ try {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
     field: many, doc: many, apply: { type: 'string' },
+    source: many, only: many, 'paths-from-stdin': {type:'boolean'},
+    tree: {type:'boolean'}, receipt: {type:'boolean'},
     patch: many, 'git-changes': { type: 'boolean' },
     to: { type: 'string' },
     keep: { type: 'string' }, restore: { type: 'string' },
@@ -108,7 +117,7 @@ try {
     const filters = ['branch','commit','goal','as-of'];
     const listing = [...filters,'limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at',...filters,'redact','map'];
-    output.push('doc','encoding','patch','git-changes');
+    output.push('doc','encoding','patch','git-changes','source','only','paths-from-stdin','tree','receipt');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       timeline: ['radius','same-goal','json'],
       retention: ['keep','restore','apply'],
@@ -116,6 +125,13 @@ try {
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
     if (values.doc && (values.demo || values['changes-only'])) throw Error('--doc requires a full project scan.');
+    if ((values.source || values.tree) && (values.demo || values['changes-only'])) {
+      throw Error('--source and --tree require a full project scan.');
+    }
+    if ((values.only || values['paths-from-stdin']) && (values.demo || values['git-changes'])) {
+      throw Error('A path selection excludes --demo and --git-changes.');
+    }
+    if (values.receipt && values.stats) throw Error('Choose --stats or --receipt.');
     if ((values.patch || values['git-changes']) && (values.demo || values['changes-only'])) {
       throw Error('--patch and --git-changes require a full project scan.');
     }
@@ -170,13 +186,18 @@ try {
       projectNotes(root, values);
       console.log('Created .contextport/notes.json. Edit your notes, then run with --stdout to preview.');
     } else {
+      if (values['paths-from-stdin']) {
+        values.only = [...(values.only ?? []), ...await inputPaths(process.stdin)];
+      }
       const sample = values.demo ? demo(values) : null;
       const saved = command && select(root, values);
       const notes = saved ? (values['no-notes'] ? {} : saved.notes) : sample?.notes ?? projectNotes(root, values);
       const data = sample?.data ?? scan(root, notes.task, values.focus, values.map, values);
       data.redact = values.redact;
       data.encoding = encoding;
+      data.tree = values.tree;
       if (values.doc) data.docs = excerpts(root, data.files, values.doc);
+      if (values.source) data.sources = excerpts(root, data.files, values.source, true);
       if (saved) {
         data.checkpoint = compare(root, data.files, saved, !values['no-notes']);
         data.warning = freshness(root, saved, data.branch);
@@ -185,6 +206,7 @@ try {
         values.stdout = true;
       }
       const report = render(sample ? 'search-demo (example)' : path.basename(root), data, notes, chars, tokens);
+      if (values.receipt) console.error(JSON.stringify(receipt(report, data)));
       if (values.stats) console.error(fileCount(data.files.length) + (sample ? ' in demo' : ' scanned') + ' | ' + report.length +
         ' characters | ' + count(report, encoding) + ' tokens (' + encoding + ')');
       writeReport(root, report, values);

@@ -6,6 +6,7 @@ import { manifestNames, summarize } from './manifests.js';
 import { prioritize } from './prioritize.js';
 import { buildMap } from './map.js';
 import { patches, removedPaths } from './git-excerpts.js';
+import { restrict } from './scope.js';
 
 const skip = /^(?:\.git|\.svn|\.hg|node_modules|dist|build|target|coverage|\.next|\.venv|__pycache__|\.ssh|\.aws|\.env.*|\.npmrc|\.netrc|id_rsa.*|id_ed25519.*|.*(?:secret|credential).*|.*\.(?:pem|key|p12|pfx)|CONTEXT\.md)$/i;
 const sources = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|cs|cpp|php|swift|kt)$/i;
@@ -58,9 +59,10 @@ export function scan(root, task, focus, withMap = false, options = {}) {
   }
   walk(root, '', []);
   const status = repo ? git(root, 'status','--porcelain=v1','--no-renames','-z','-uall') : null;
-  const visible = new Set(files);
+  const scoped = restrict(files, options.only);
+  const visible = new Set(scoped);
   const changes = status === null ? null : status.split('\0').filter(s => visible.has(s.slice(3)));
-  const selection = prioritize(files, changes, task, focus);
+  const selection = prioritize(scoped, changes, task, focus);
   if (options.patch) selection.patches = patches(root, visible, options.patch);
   if (options['git-changes']) {
     selection.removed = removedPaths(root, visible, rel => {
