@@ -18,6 +18,7 @@ const help = `Usage: contextport [directory] [options]
   save [directory]           Save locally and archive the previous checkpoint
   --preview                  Show masked notes and file count without saving
   --mask-notes               Mask common credentials in new save or watch notes
+  --evidence REF=FILE        Link a saved note to a visible file, e.g. decision:1=app.js
   export [directory]         Print masked saved notes (defaults to task and next)
   --field NAME               Select fields instead of defaults (repeatable)
   import FILE [directory]    Preview a notes bundle before saving with --apply CODE
@@ -70,6 +71,7 @@ try {
     to: { type: 'string' },
     keep: { type: 'string' }, restore: { type: 'string' },
     preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
+    evidence: many,
     related: { type: 'boolean' }, map: { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
     at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
@@ -101,7 +103,7 @@ try {
     output.push('doc','encoding','patch','git-changes');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       retention: ['keep','restore','apply'],
-      mcp: [], dashboard: [], save: [...noteFlags,'preview'], watch: [...noteFlags,'interval','once'],
+      mcp: [], dashboard: [], save: [...noteFlags,'preview','evidence'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
     if (values.doc && (values.demo || values['changes-only'])) throw Error('--doc requires a full project scan.');
@@ -113,7 +115,7 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore']) {
+      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -162,7 +164,7 @@ try {
       data.encoding = encoding;
       if (values.doc) data.docs = excerpts(root, data.files, values.doc);
       if (saved) {
-        data.checkpoint = compare(root, data.files, saved);
+        data.checkpoint = compare(root, data.files, saved, !values['no-notes']);
         data.warning = freshness(root, saved, data.branch);
         data.target = target;
         data.changesOnly = values['changes-only'];

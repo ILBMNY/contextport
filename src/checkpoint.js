@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { ensureIgnored, validate } from './notes.js';
+import { carryEvidence, reviewEvidence, validateEvidence } from './evidence.js';
 
 const limit = 8 * 1024 * 1024;
 const format = 'contextport/1';
@@ -64,6 +65,7 @@ export function read(file, id) {
     throw Error('Invalid or unsupported checkpoint.');
   }
   validate(saved.notes);
+  validateEvidence(saved.notes, saved.evidence);
   if ((id && saved.id !== id) ||
       (saved.id !== undefined && (typeof saved.id !== 'string' || !validId.test(saved.id))) ||
       (saved.branch != null && typeof saved.branch !== 'string') ||
@@ -108,17 +110,19 @@ export function withLock(dir, run) {
   finally { fs.unlinkSync(lock); }
 }
 
-export function save(root, files, notes, branch, automatic = false) {
+export function save(root, files, notes, branch, automatic = false, evidence) {
   validate(notes);
   checkUntracked(root);
   const data = { format, id: randomUUID().slice(-12), savedAt: new Date().toISOString(),
     branch: branch || null, commit: revision(root), notes, files: snapshot(root, [...files].sort()) };
-  const json = JSON.stringify(data) + '\n';
-  if (Buffer.byteLength(json) > limit) throw Error('Checkpoint exceeds 8 MiB. Exclude more files.');
   const dir = directory(root, true);
   const file = path.join(dir, filename);
   return withLock(dir, () => {
     const previous = fs.lstatSync(file, { throwIfNoEntry: false }) && load(root);
+    if (automatic && previous && previous.branch === data.branch) evidence = carryEvidence(previous, notes, files);
+    if (evidence?.length) data.evidence = evidence;
+    const json = JSON.stringify(data) + '\n';
+    if (Buffer.byteLength(json) > limit) throw Error('Checkpoint exceeds 8 MiB. Exclude more files.');
     ensureIgnored(dir);
     if (previous) {
       if (automatic && previous.branch === data.branch && previous.commit === data.commit &&
@@ -148,7 +152,7 @@ function atomicWrite(file, content) {
   finally { fs.rmSync(tmp, { force: true }); }
 }
 
-export function compare(root, files, saved) {
+export function compare(root, files, saved, includeNotes = true) {
   const before = new Map(saved.files.map(([name, size, time]) => [name, { size, time }]));
   const delta = [];
   for (const [name, size, time] of snapshot(root, files)) {
@@ -156,5 +160,6 @@ export function compare(root, files, saved) {
     if (!old) delta.push('New: ' + name);
     else if (size !== old.size || time !== old.time) delta.push('Updated: ' + name);
   }
-  return { at: new Date(saved.savedAt).toISOString(), delta };
+  const review = includeNotes ? reviewEvidence(root, files, saved.evidence) : [];
+  return { at: new Date(saved.savedAt).toISOString(), delta, review };
 }
