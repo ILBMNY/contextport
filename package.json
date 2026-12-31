@@ -30,5 +30,27 @@
   "bugs": {
     "url": "https://github.com/ILBMNY/contextport/issues"
   },
-  "homepage": "https://github.com/ILBMNY/contextport#readme"
+  "homepage": "https://github.com/ILBMNY/contextport#readme",
+  "exports": {
+    ".": {
+      "types": "./src/api.d.ts",
+      "import": "./src/api.js"
+    }
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  }
 }
