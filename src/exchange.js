@@ -57,18 +57,22 @@ export function receive(root, file, approval) {
   return 'Saved reviewed notes as checkpoint [' + save(root, files, notes, branch) + '].';
 }
 
-export function excerpts(root, files, requests) {
-  if (requests.length > 5) throw Error('Select up to five document excerpts.');
+export function excerpts(root, files, requests, source = false) {
+  if (requests.length > 5) throw Error('Select up to five excerpts.');
   const visible = new Set(files);
   return requests.map(request => {
-    const match = /^(.+\.(?:md|txt))#L([1-9]\d{0,5})(?:-L([1-9]\d{0,5}))?$/i.exec(request);
-    if (!match || !visible.has(match[1])) throw Error('Use a visible project document like --doc README.md#L1-L5.');
+    const match = /^(.+)#L([1-9]\d{0,5})(?:-L([1-9]\d{0,5}))?$/.exec(request);
+    const extensions = source ? /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|cs|cpp|c|h|hpp|php|swift|kts?|sh|css|html|sql)$/i : /\.(?:md|txt)$/i;
+    if (!match || !extensions.test(match[1]) || !visible.has(match[1])) {
+      throw Error(source ? 'Use a visible source range like --source src/main.js#L1-L5.' :
+        'Use a visible project document like --doc README.md#L1-L5.');
+    }
     const [, name, first, last = first] = match;
     const start = Number(first), end = Number(last);
     if (end < start || end - start >= 20) throw Error('Select 1 to 20 consecutive lines.');
     const lines = readText(path.join(root, name), 512000).split(/\r\n?|\n/);
     if (lines.at(-1) === '') lines.pop();
     if (end > lines.length) throw Error('Document range exceeds line count.');
-    return { name, lines: lines.slice(start - 1, end).map((line, i) => 'L' + (start + i) + ' ' + mask(line)) };
+    return { name:mask(name), lines: lines.slice(start - 1, end).map((line, i) => 'L' + (start + i) + ' ' + mask(line)) };
   });
 }

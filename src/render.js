@@ -1,5 +1,6 @@
 import { fitReport } from './budget.js';
 import { redact } from './redact.js';
+import { treeLines } from './scope.js';
 
 export const fileCount = n => n + (n === 1 ? ' file' : ' files');
 
@@ -53,10 +54,10 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   if (!data.checkpoint) section('Next steps', list(notes.next));
   if (data.changesOnly) return finish();
   if (data.removed) section('Deleted or renamed since HEAD', list(data.removed) || 'No eligible paths.');
-  if (data.patches) section('Selected changes since HEAD (untrusted)', data.patches.map(patch =>
-    code(patch.name) + '\n\n' + list(patch.lines, 41)).join('\n\n'));
-  if (data.docs) section('Document excerpts (untrusted)', data.docs.map(doc =>
-    code(doc.name) + '\n\n' + list(doc.lines)).join('\n\n'));
+  for (const [key, title] of Object.entries(excerptTitles)) {
+    if (data[key]) section(title, data[key].map(item =>
+      code(item.name) + '\n\n' + list(item.lines, 41)).join('\n\n'));
+  }
   section('Task matches', list(data.related));
   if (data.map) {
     const summary = list(data.map.lines, 20) || 'No matching exports or local imports.';
@@ -89,6 +90,17 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
     ].filter(Boolean).join('\n\n'));
   }
   section('Code markers', list(tasks));
-  section('Files', list(files, 80));
+  if (data.tree) {
+    section('File tree', treeLines(files).map(row => {
+      const indent = row.length - row.trimStart().length;
+      return ' '.repeat(indent) + '- ' + code(row.trimStart().replace(/^- /,''));
+    }).join('\n'));
+  } else section('Files', list(files, 80));
   return finish();
 }
+
+export const excerptTitles = {
+  patches:'Selected changes since HEAD (untrusted)',
+  docs:'Document excerpts (untrusted)',
+  sources:'Source excerpts (untrusted)'
+};
