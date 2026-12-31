@@ -11,7 +11,8 @@ import { compare } from '../src/checkpoint.js';
 import { bundle, receive, excerpts } from '../src/exchange.js';
 import { diffNotes, formatDiff } from '../src/diff.js';
 import { retention } from '../src/retention.js';
-import { capture, freshness, history, select, watch } from '../src/memory.js';
+import { capture, freshness, history, watch } from '../src/memory.js';
+import { select, timeline, formatTimeline } from '../src/navigation.js';
 
 const help = `Usage: contextport [directory] [options]
 
@@ -28,6 +29,10 @@ const help = `Usage: contextport [directory] [options]
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
+  timeline ID [directory]    Masked nearby saves on the same branch (--radius N, --same-goal, --json)
+  --goal TEXT                Match the saved task exactly
+  --commit HASH              Match a full commit or at least 7 leading hex digits
+  --as-of UTC                Latest eligible save by UTC date or timestamp
   retention [directory]      List retired IDs or preview --keep N / --restore ID
   --apply CODE               Confirm a reviewed import or retention preview
   diff ID [directory]        Compare masked notes to latest or --to ID (supports --json)
@@ -72,6 +77,8 @@ try {
     keep: { type: 'string' }, restore: { type: 'string' },
     preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
     evidence: many,
+    goal: {type:'string'}, commit: {type:'string'}, 'as-of': {type:'string'},
+    radius: {type:'string'}, 'same-goal': {type:'boolean'},
     related: { type: 'boolean' }, map: { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
     at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
@@ -87,9 +94,9 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention','timeline'];
     const command = commands.includes(positionals[0]) && positionals.shift();
-    const input = (command === 'import' || command === 'diff') && positionals.shift();
+    const input = ['import','diff','timeline'].includes(command) && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
     if (command === 'search' && !query?.trim()) throw Error('Expected a search query.');
     const target = command === 'switch' ? positionals.shift() : undefined;
@@ -98,10 +105,12 @@ try {
     }
     if (values.branch === '') throw Error('Expected a branch name.');
     const noteFlags = ['task','decision','issue','next','failed','no-notes','mask-notes'];
-    const listing = ['branch','limit','json','redact'];
-    const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
+    const filters = ['branch','commit','goal','as-of'];
+    const listing = [...filters,'limit','json','redact'];
+    const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at',...filters,'redact','map'];
     output.push('doc','encoding','patch','git-changes');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
+      timeline: ['radius','same-goal','json'],
       retention: ['keep','restore','apply'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview','evidence'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
@@ -115,10 +124,11 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence']) {
+      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
+    if (values['as-of'] !== undefined) values.asOf = values['as-of'];
     if (positionals.length > 1) throw Error('Expected one project directory.');
     const chars = readLimit(values, 'max-chars', 512);
     const tokens = readLimit(values, 'max-tokens', 128);
@@ -128,7 +138,11 @@ try {
     }
     if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'retention') {
+    if (command === 'timeline') {
+      const radius = values.radius === undefined ? 2 : readLimit(values,'radius',1);
+      const rows = timeline(root,{id:input,radius,sameGoal:values['same-goal']});
+      console.log(values.json ? JSON.stringify(rows,null,2) : formatTimeline(rows));
+    } else if (command === 'retention') {
       console.log(retention(root,values));
     } else if (command === 'diff') {
       const result = diffNotes(root, input, values.to);

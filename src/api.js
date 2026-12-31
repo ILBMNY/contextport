@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { listRecords, freshness } from './memory.js';
-import { load, compare } from './checkpoint.js';
+import { compare } from './checkpoint.js';
+import { select, timeline } from './navigation.js';
 import { scan } from './scan.js';
 import { render } from './render.js';
 import { diffNotes } from './diff.js';
@@ -30,21 +31,25 @@ export function openProject(directory) {
       checkRoot();
       return diffNotes(root, from, to);
     },
-    search({ query = '', limit = 5, related = false } = {}) {
+    timeline(options = {}) {
+      checkRoot();
+      return timeline(root, options);
+    },
+    search({ query = '', limit = 5, related = false, branch, goal, commit, asOf } = {}) {
       checkRoot();
       bounded(limit, 1, 20);
       if (typeof query !== 'string' || query.length > 200) throw Error('Expected up to 200 characters.');
       if (typeof related !== 'boolean') throw Error('Expected a boolean for related.');
-      return listRecords(root, query, { limit: String(limit), redact: true, related });
+      return listRecords(root, query, { limit: String(limit), redact: true, related, branch, goal, commit, asOf });
     },
-    resume({ id, maxTokens = 800, changesOnly = true, map = false, encoding } = {}) {
+    resume({ id, maxTokens = 800, changesOnly = true, map = false, encoding, branch, goal, commit, asOf } = {}) {
       checkRoot();
       bounded(maxTokens, 128, 4096);
       const selectedEncoding = tokenEncoding(encoding);
       if (id !== undefined && typeof id !== 'string') throw Error('Invalid checkpoint ID.');
       if (typeof changesOnly !== 'boolean') throw Error('Expected a boolean for changesOnly.');
       if (typeof map !== 'boolean' || (map && changesOnly)) throw Error('A code map needs changesOnly: false.');
-      const saved = load(root, id);
+      const saved = select(root, {at:id, branch, goal, commit, asOf, redact:true});
       const data = scan(root, saved.notes.task, undefined, map);
       data.checkpoint = compare(root, data.files, saved);
       data.warning = freshness(root, saved, data.branch);

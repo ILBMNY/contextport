@@ -21,10 +21,26 @@ export interface CheckpointDiff {
   }>;
 }
 
+export interface HistoryFilters {
+  branch?: string;
+  goal?: string;
+  commit?: string;
+  asOf?: string;
+}
+
+export interface TimelineEntry extends CheckpointSummary {
+  offset: number;
+  issue?: string;
+  failed?: string;
+  decision?: string;
+  next?: string;
+}
+
 export interface ContextPortProject {
   diff(options: { from: string; to?: string }): CheckpointDiff;
-  search(options?: { query?: string; limit?: number; related?: boolean }): CheckpointSummary[];
-  resume(options?: {
+  timeline(options: {id:string; radius?:number; sameGoal?:boolean}): TimelineEntry[];
+  search(options?: HistoryFilters & { query?: string; limit?: number; related?: boolean }): CheckpointSummary[];
+  resume(options?: HistoryFilters & {
     id?: string;
     maxTokens?: number;
     changesOnly?: boolean;
