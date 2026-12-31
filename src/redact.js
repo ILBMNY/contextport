@@ -1,4 +1,11 @@
-// Deliberately conservative. This filters the rendered preview, not local storage.
+import { stripVTControlCharacters } from 'node:util';
+
+export function maskLine(value) {
+  return redact(stripVTControlCharacters(value)
+    .replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/g, ' '));
+}
+
+// Deliberately conservative. Always review before sharing.
 export function redact(text) {
   return text
     .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)[\w-]{12,}/gi, '[REDACTED]')

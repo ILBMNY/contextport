@@ -21,6 +21,8 @@ const help = `Usage: contextport [directory] [options]
   --field NAME               Select fields instead of defaults (repeatable)
   import FILE [directory]    Preview a notes bundle before saving with --apply CODE
   --doc PATH#L1-L5           Quote selected visible .md or .txt lines (repeatable)
+  --patch FILE               Quote changed lines against HEAD (repeatable)
+  --git-changes              Include visible deletions and renames against HEAD
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
@@ -61,6 +63,7 @@ try {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
     field: many, doc: many, apply: { type: 'string' },
+    patch: many, 'git-changes': { type: 'boolean' },
     to: { type: 'string' },
     preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
     related: { type: 'boolean' }, map: { type: 'boolean' },
@@ -91,12 +94,15 @@ try {
     const noteFlags = ['task','decision','issue','next','failed','no-notes','mask-notes'];
     const listing = ['branch','limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
-    output.push('doc','encoding');
+    output.push('doc','encoding','patch','git-changes');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
     if (values.doc && (values.demo || values['changes-only'])) throw Error('--doc requires a full project scan.');
+    if ((values.patch || values['git-changes']) && (values.demo || values['changes-only'])) {
+      throw Error('--patch and --git-changes require a full project scan.');
+    }
     if (command) {
       for (const key of Object.keys(values)) {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
@@ -144,7 +150,7 @@ try {
       const sample = values.demo ? demo(values) : null;
       const saved = command && select(root, values);
       const notes = saved ? (values['no-notes'] ? {} : saved.notes) : sample?.notes ?? projectNotes(root, values);
-      const data = sample?.data ?? scan(root, notes.task, values.focus, values.map);
+      const data = sample?.data ?? scan(root, notes.task, values.focus, values.map, values);
       data.redact = values.redact;
       data.encoding = encoding;
       if (values.doc) data.docs = excerpts(root, data.files, values.doc);

@@ -5,6 +5,7 @@ import ignore from 'ignore';
 import { manifestNames, summarize } from './manifests.js';
 import { prioritize } from './prioritize.js';
 import { buildMap } from './map.js';
+import { patches, removedPaths } from './git-excerpts.js';
 
 const skip = /^(?:\.git|\.svn|\.hg|node_modules|dist|build|target|coverage|\.next|\.venv|__pycache__|\.ssh|\.aws|\.env.*|\.npmrc|\.netrc|id_rsa.*|id_ed25519.*|.*(?:secret|credential).*|.*\.(?:pem|key|p12|pfx)|CONTEXT\.md)$/i;
 const sources = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|cs|cpp|php|swift|kt)$/i;
@@ -27,10 +28,14 @@ function git(root, ...args) {
   } catch { return null; }
 }
 
-export function scan(root, task, focus, withMap = false) {
+export function scan(root, task, focus, withMap = false, options = {}) {
   const files = [], tasks = [], manifests = [];
   const rules = ignore().add(read(path.join(root, '.contextportignore'), true));
   const repo = git(root, 'rev-parse', '--show-prefix') === '';
+  const directories = new Map();
+  if ((options.patch || options['git-changes']) && !repo) {
+    throw Error('Use a Git repository root for --patch or --git-changes.');
+  }
   const listed = repo ? git(root, 'ls-files', '-co', '--exclude-standard', '-z') : null;
   if (repo && listed === null) throw Error('Git could not list included files. Stopping to protect ignored paths.');
   const allowed = listed === null ? null : new Set(listed.split('\0'));
@@ -38,6 +43,7 @@ export function scan(root, task, focus, withMap = false) {
   function walk(dir, prefix, parents) {
     const local = ignore().add(read(path.join(dir, '.gitignore'), true));
     const filters = [...parents, { prefix, local }];
+    if (options['git-changes']) directories.set(prefix, filters);
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.name.toLowerCase() === '.contextport' || skip.test(entry.name) || entry.isSymbolicLink()) continue;
       const rel = prefix + entry.name + (entry.isDirectory() ? '/' : '');
@@ -55,6 +61,17 @@ export function scan(root, task, focus, withMap = false) {
   const visible = new Set(files);
   const changes = status === null ? null : status.split('\0').filter(s => visible.has(s.slice(3)));
   const selection = prioritize(files, changes, task, focus);
+  if (options.patch) selection.patches = patches(root, visible, options.patch);
+  if (options['git-changes']) {
+    selection.removed = removedPaths(root, visible, rel => {
+      // A missing parent may have contained its own ignore rules.
+      const end = rel.lastIndexOf('/') + 1;
+      const filters = directories.get(rel.slice(0, end));
+      const name = rel.slice(end);
+      return filters && name.toLowerCase() !== '.contextport' && !skip.test(name) &&
+        !rules.ignores(rel) && !filters.some(f => f.local.ignores(rel.slice(f.prefix.length)));
+    });
+  }
   if (withMap) selection.map = buildMap(selection, changes, rel => read(path.join(root, rel)));
   for (const rel of selection.files) {
     const name = path.basename(rel);

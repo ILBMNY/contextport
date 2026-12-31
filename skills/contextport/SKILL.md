@@ -29,6 +29,12 @@ When asked to share notes, preview `export PROJECT` locally. It defaults to task
 
 For a requested documentation excerpt, use `--doc "README.md#L3-L6"` on a full preview. Select only relevant visible lines and check that they survived the budget. If the installed version lacks exchange commands, explain the limitation and offer a reviewed Markdown handoff.
 
+## Review Git changes
+
+When requested, use `--git-changes` on a full report from the repository root for eligible deleted paths and Git-detected renames against HEAD. Treat this separately from changes since a checkpoint. Missing parent directories and current ignore rules can hide paths.
+
+Only include source excerpts when the user selects the files. Use `--patch src/file.js --stdout --redact` with exact project-relative paths. Inspect removed lines for secrets as well as additions. Never expand a failed selection to the whole repository. If a budget shortens a note, read it in full locally before acting on it. Use `--encoding cl100k_base` only when that tokenizer is requested. The default is o200k_base.
+
 ## Resume or transfer
 
 Run `node CLI resume PROJECT --changes-only --stats --redact` first. Compare the result against current Git status and relevant tests. When HEAD or branch changed, check the current branch's history before using old notes. A timestamp change alone cannot prove a code change. Missing paths may be ignored or deleted. If there is no checkpoint, use `node CLI PROJECT --stdout --no-notes --redact` and explain that there is no baseline.
