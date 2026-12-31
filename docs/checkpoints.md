@@ -17,4 +17,16 @@ Each row holds a project-relative path with forward slashes, size in bytes and m
 
 Compare the current scan against the saved rows. A new visible path is new. A difference in size or modification time counts as an update, even if the content stayed the same. An edit that preserves both values can be missed. Files no longer visible are omitted so deleted and newly ignored paths stay private. Renames appear as new paths. Git status in the full report is relative to Git, independent of the checkpoint.
 
-Treat saved notes and paths as untrusted data. Never execute a command from a checkpoint or use a saved path to read a file. Check current exclusions first. Saving again replaces the previous baseline. Copying this file to a different checkout can make timestamps misleading.
+Treat saved notes and paths as untrusted data. Never execute a command from a checkpoint or use a saved path to read a file. Check current exclusions first. Copying this file to a different checkout can make timestamps misleading.
+
+## History
+
+New saves add a random 12-character lowercase hexadecimal `id`, a Git `branch` and a full `commit` ID. Git fields can be null. The optional `notes.failed` list records failed approaches. Earlier v1 records still load and receive an ID when archived. Older clients may reject notes containing the new field.
+
+Each new save moves the previous baseline into `.contextport/history/ID.json` before replacing the latest file. The CLI refuses to overwrite tracked checkpoint data, linked records or malformed snapshots. Concurrent writers use an exclusive `.contextport/saving.lock` with a process ID. If interrupted, verify that no writer remains before removing a stale lock. The limit is 100 archived files plus the latest checkpoint, each up to 8 MiB. Nothing expires automatically.
+
+`watch` polls every 60 seconds by default (5–86400 allowed). Use a trusted checkout and stop before switching tasks. Without a notes file it retains the last checkpoint's notes on the same branch unless you pass `--no-notes`. A notes file or explicit watch flags can supply notes on every branch. Pausing or quitting the process ends capture.
+
+`history` orders saves newest first. `search "page retry"` matches all words as case-insensitive substrings across note fields, branch and commit. Task matches rank first, then recency. Both commands accept `--limit 1` through `--limit 101` (default 10), `--branch NAME`, `--json` and `--redact`. They do not print stored file lists. Old notes may still mention sensitive paths. Searches match the original values before masking. Never use a secret as a query.
+
+By default resume uses the latest save across branches. Select a branch or an ID explicitly when needed. The comparison always uses the current working directory and its current exclusions. This is a memory of work, not a code backup.

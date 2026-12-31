@@ -1,4 +1,5 @@
 import { fitReport } from './budget.js';
+import { redact } from './redact.js';
 
 export const fileCount = n => n + (n === 1 ? ' file' : ' files');
 
@@ -14,6 +15,11 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   function section(title, body) {
     if (body) lines.push('', '## ' + title, '', body);
   }
+  function finish() {
+    const report = lines.join('\n') + '\n';
+    return fitReport(data.redact ? redact(report) : report, limit, tokens);
+  }
+  if (data.warning) lines.push('', '**' + data.warning + '**');
   if (data.target) {
     const guidance = {
       claude: 'Claude: Check the relevant files before proposing a patch. Flag assumptions from the notes.',
@@ -24,6 +30,7 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
     lines.push('', guidance[data.target]);
   }
   section('Current goal', notes.task && code(notes.task));
+  section('Failed attempts', list(notes.failed));
   if (data.checkpoint) {
     section('Next steps', list(notes.next));
     section('Since ' + data.checkpoint.at, list(data.checkpoint.delta) || 'No new or updated visible files.');
@@ -32,7 +39,7 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   section('Decisions', list(notes.decision));
   section('Known issues', list(notes.issue));
   if (!data.checkpoint) section('Next steps', list(notes.next));
-  if (data.changesOnly) return fitReport(lines.join('\n') + '\n', limit, tokens);
+  if (data.changesOnly) return finish();
   section('Task matches', list(data.related));
   section('Git', [branch && 'Branch ' + code(branch),
     changes && (changes.length ? 'Changes in scanned files\n\n' + list(changes) : 'No changes in scanned files.'),
@@ -62,5 +69,5 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   }
   section('Code markers', list(tasks));
   section('Files', list(files, 80));
-  return fitReport(lines.join('\n') + '\n', limit, tokens);
+  return finish();
 }

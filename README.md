@@ -75,7 +75,7 @@ node bin/contextport.js resume ../my-app --changes-only --stats
 node bin/contextport.js switch codex ../my-app --max-tokens 800
 ```
 
-`save` replaces one local checkpoint with the current notes and file metadata. Each save starts from `notes.json` and the flags you supply. Put ongoing decisions in `notes.json` so they survive the next save.
+`save` archives the previous checkpoint locally and prints a new ID. Each manual save starts from `notes.json` and the flags you supply. Put ongoing decisions in `notes.json` so they survive the next save.
 
 `resume` prints the saved notes alongside a fresh scan. Use `--changes-only` for the goal, next steps, notes and changed paths without the full inventory. Use `--no-notes` to omit notes. Neither command restores code.
 
@@ -83,12 +83,31 @@ node bin/contextport.js switch codex ../my-app --max-tokens 800
 
 The [checkpoint format](docs/checkpoints.md) explains privacy and change detection. The [ContextPort skill](skills/contextport/SKILL.md) shows agents how to save and verify a handoff.
 
+## Find an earlier attempt
+
+Ever spent an hour rediscovering why a fix didn't work? Record the reason once, then search for it later.
+
+```sh
+node bin/contextport.js save ../my-app --task "Fix pagination" --failed "Retrying the cursor duplicated page one"
+node bin/contextport.js watch ../my-app --interval 60
+# Stop with Ctrl+C. In a new session:
+node bin/contextport.js history ../my-app --limit 5 --redact
+node bin/contextport.js search "cursor" ../my-app --json --redact
+node bin/contextport.js resume ../my-app --branch main --changes-only --redact
+```
+
+Use `--at ID` with `resume` or `switch` to inspect a specific save. The code stays on your current branch. If the branch or commit differs, check the warning before trusting earlier notes.
+
+`watch` runs in the foreground, checks immediately, then saves when file metadata, notes or Git state change. It doesn't record your chats or terminal. Use `--once` for a single check. History stays in plaintext under `.contextport`. After 100 archived saves, move older records to private storage before continuing.
+
 ## Options
 
 | Flag | Effect |
 | --- | --- |
 | `--task` | Set the goal. ContextPort matches words of three or more characters against paths and lists up to eight matches. |
 | `--decision`, `--issue`, `--next` | Add notes. Repeat a flag for multiple entries. |
+| `--failed` | Record an approach that failed and why. Repeat for multiple attempts. |
+| `--redact` | Mask common token formats, bearer values, password assignments and HTTP credentials in output. Review it yourself before sharing. This leaves local notes and checkpoints untouched. |
 | `--focus src/search.js` | Put a file or directory first, ahead of Git changes and task matches. Repeat for more paths. Missing or ignored paths cause an error. |
 | `--stats` | Print file, character and token counts to stderr. |
 | `--max-tokens 1500` | Limit the report to 1,500 tokens using `o200k_base`. Minimum 128. Other tokenizers may count differently. |

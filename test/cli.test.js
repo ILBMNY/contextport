@@ -295,3 +295,101 @@ test('checkpoint reads and writes reject unknown formats and linked files', t =>
   assert.match(run('resume').stderr,/Unsafe/);
   assert.match(run('save').stderr,/Unsafe/);
 });
+
+test('history ranks matches and recalls failed attempts by ID without leaking old paths', t => {
+  const {write, run, file} = fixture(t);
+  write('obsolete.js','data');
+  assert.equal(run('save','--task','Cursor timeout','--failed','Retry doubled latency').status,0);
+  const first = JSON.parse(run('history','--json').stdout)[0];
+  assert.match(first.id,/^[a-f0-9]{12}$/);
+  write('.contextportignore','obsolete.js');
+  assert.equal(run('save','--task','Network','--issue','cursor timeout').status,0);
+  const result = run('search','TIMEOUT cursor','--json','--limit','1');
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).map(r=>r.id),[first.id]);
+  assert.match(run('search','latency').stdout,/Retry doubled latency/);
+  assert.doesNotMatch(run('history').stdout,/obsolete/);
+  const old = run('resume','--at',first.id);
+  assert.match(old.stdout,/Cursor timeout.*Retry doubled latency/s);
+  assert.doesNotMatch(old.stdout,/obsolete/);
+  assert.match(run('resume').stdout,/Network/);
+  assert.match(run('resume','--at','../outside').stderr,/checkpoint ID/);
+  assert.notEqual(run('history','--limit','0').status,0);
+  assert.notEqual(run('search').status,0);
+  fs.linkSync(file('.contextport/history/' + first.id + '.json'),file('alias'));
+  assert.match(run('history').stderr,/Unsafe/);
+});
+
+test('branch recall warns when the current checkout diverges', t => {
+  const {write,run,git} = fixture(t);
+  git('init','-q','-b','main');
+  const commit = () => git('-c','user.name=Test','-c','user.email=test@example.org','commit','-qam','fixture');
+  write('index.js','one');
+  git('add','.');
+  commit();
+  assert.equal(run('save','--task','original').status,0);
+  write('index.js','two');
+  commit();
+  assert.match(run('resume','--changes-only').stdout,/HEAD changed/);
+  git('switch','-q','-c','other');
+  assert.equal(run('save','--task','second').status,0);
+  assert.match(run('resume','--branch','main').stdout,/Branch changed.*original/s);
+  assert.doesNotMatch(run('history','--branch','main').stdout,/second/);
+  assert.equal(git('status','--porcelain').toString(),'');
+  git('add','-f','.contextport/history');
+  assert.match(run('save').stderr,/untracked/);
+});
+
+test('watch once skips duplicate snapshots and refreshes only when needed', t => {
+  const {write,run} = fixture(t);
+  const tick = () => run('watch','--once','--task','Follow changes');
+  write('src/app.js','one');
+  assert.match(tick().stdout,/Saved/);
+  assert.match(tick().stdout,/No changes/);
+  write('.env','private');
+  assert.match(tick().stdout,/No changes/);
+  write('src/app.js','longer');
+  assert.match(tick().stdout,/Saved/);
+  assert.equal(JSON.parse(run('history','--json').stdout).length,2);
+  assert.notEqual(run('watch','--once','--interval','0').status,0);
+});
+
+test('legacy saves migrate and unsafe history directories block rotation', t => {
+  const {write,run,file} = fixture(t);
+  const legacy = {format:'contextport/1',savedAt:'2026-01-01T00:00:00Z',notes:{task:'Legacy'},files:[]};
+  write('.contextport/checkpoint.json',JSON.stringify(legacy));
+  write('.contextport/history','unrelated');
+  assert.match(run('save').stderr,/Unsafe history/);
+  assert.match(run('resume').stdout,/Legacy/);
+  fs.unlinkSync(file('.contextport/history'));
+  assert.equal(run('save','--task','New').status,0);
+  const rows = JSON.parse(run('history','--json').stdout);
+  assert.equal(rows.length,2);
+  assert.match(run('resume','--at',rows[1].id).stdout,/Legacy/);
+});
+
+test('redaction masks output before budgeting and keeps history JSON valid', t => {
+  const {run,write} = fixture(t);
+  write('ghp_1234567890123456.js','');
+  const notes = ['--task','password="two words"','--failed','Bearer demo.value','--issue','https://bob:fake@example.org'];
+  assert.equal(run('save',...notes).status,0);
+  const output = run('resume','--redact','--max-tokens','256','--stats');
+  assert.equal(output.status,0,output.stderr);
+  assert.doesNotMatch(output.stdout,/two words|demo\.value|bob:fake|ghp_/);
+  assert.match(output.stdout,/REDACTED/);
+  assert.match(output.stderr,new RegExp(count(output.stdout) + ' tokens'));
+  const rows = JSON.parse(run('search','Bearer','--redact','--json').stdout);
+  assert.equal(rows[0].task,'password=[REDACTED]');
+  assert.equal(rows[0].match,'Bearer [REDACTED]');
+  assert.match(run('resume').stdout,/two words/);
+});
+
+test('watch preserves one-off notes on the same branch without a notes file', t => {
+  const {run,write} = fixture(t);
+  assert.equal(run('save','--failed','Retry loop').status,0);
+  write('a.js','changed');
+  assert.match(run('watch','--once').stdout,/Saved/);
+  assert.match(run('resume').stdout,/Retry loop/);
+  assert.match(run('watch','--once','--no-notes').stdout,/Saved/);
+  assert.doesNotMatch(run('resume').stdout,/Retry loop/);
+});
