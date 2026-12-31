@@ -30,3 +30,9 @@ Each new save moves the previous baseline into `.contextport/history/ID.json` be
 `history` orders saves newest first. `search "page retry"` matches all words as case-insensitive substrings across note fields, branch and commit. Task matches rank first, then recency. Both commands accept `--limit 1` through `--limit 101` (default 10), `--branch NAME`, `--json` and `--redact`. They do not print stored file lists. Old notes may still mention sensitive paths. With masking enabled, searches match masked note text. Branch filters still select exact branch names. Never use a secret as a query.
 
 By default resume uses the latest save across branches. Select a branch or an ID explicitly when needed. The comparison always uses the current working directory and its current exclusions. This is a memory of work, not a code backup.
+
+## Retired checkpoints
+
+`retention --keep N` selects all but the newest N archives across all branches, ordered by save time with ID as the tie breaker. The current checkpoint is always separate. `retention --restore ID` selects one retired record. Both commands preview by default. Applying a preview rechecks the selection under the same lock as save. It rejects tracked checkpoint data, invalid records and destination collisions.
+
+Each move renames a single file between `.contextport/history` and `.contextport/retired`. The batch can be interrupted between moves. Inspect both directories and request a fresh preview if that happens. Search, resume, the dashboard and MCP skip retired records. Retiring a record does not erase it. Keep the entire directory private.

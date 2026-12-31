@@ -150,7 +150,19 @@ node bin/contextport.js resume ../my-app --branch main --changes-only --redact
 
 Use `--at ID` with `resume` or `switch` to inspect a specific save. The code stays on your current branch. If the branch or commit differs, check the warning before trusting earlier notes.
 
-`watch` runs in the foreground, checks immediately, then saves when file metadata, notes or Git state change. It doesn't record your chats or terminal. Use `--once` for a single check. History stays in plaintext under `.contextport`. After 100 archived saves, move older records to private storage before continuing.
+`watch` runs in the foreground, checks immediately, then saves when file metadata, notes or Git state change. It doesn't record your chats or terminal. Use `--once` for a single check. History stays in plaintext under `.contextport`. Saving stops at 100 archived checkpoints.
+
+## Make room in history
+
+Stop any running watcher. Preview which archives would be moved out of search, keeping the newest 80 plus your current save.
+
+```sh
+node bin/contextport.js retention --keep 80
+```
+
+Check the IDs and timestamps, then repeat with `--apply` and the code from the preview. Use any count from 0 through 100. The latest save stays put even with `--keep 0`. Older saves move to `.contextport/retired` in the same project. They still take up disk space and contain private plaintext.
+
+Run `node bin/contextport.js retention` to list retired IDs. Use `retention --restore ID` to preview moving one back into history. Confirm with the new code. You'll need a free history slot. Restoring a save leaves your latest checkpoint and code alone.
 
 ## Options
 

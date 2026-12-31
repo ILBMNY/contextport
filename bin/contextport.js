@@ -10,6 +10,7 @@ import { demo } from '../src/demo.js';
 import { compare } from '../src/checkpoint.js';
 import { bundle, receive, excerpts } from '../src/exchange.js';
 import { diffNotes, formatDiff } from '../src/diff.js';
+import { retention } from '../src/retention.js';
 import { capture, freshness, history, select, watch } from '../src/memory.js';
 
 const help = `Usage: contextport [directory] [options]
@@ -26,6 +27,8 @@ const help = `Usage: contextport [directory] [options]
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
+  retention [directory]      List retired IDs or preview --keep N / --restore ID
+  --apply CODE               Confirm a reviewed import or retention preview
   diff ID [directory]        Compare masked notes to latest or --to ID (supports --json)
   dashboard [directory]      Print a private, masked HTML snapshot to stdout
   search QUERY [directory]   Search notes, branches and commits using history options
@@ -65,6 +68,7 @@ try {
     field: many, doc: many, apply: { type: 'string' },
     patch: many, 'git-changes': { type: 'boolean' },
     to: { type: 'string' },
+    keep: { type: 'string' }, restore: { type: 'string' },
     preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
     related: { type: 'boolean' }, map: { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
@@ -81,7 +85,7 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention'];
     const command = commands.includes(positionals[0]) && positionals.shift();
     const input = (command === 'import' || command === 'diff') && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
@@ -96,6 +100,7 @@ try {
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
     output.push('doc','encoding','patch','git-changes');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
+      retention: ['keep','restore','apply'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
@@ -108,7 +113,7 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes','to']) {
+      for (const key of ['changes-only','at','branch','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -121,7 +126,9 @@ try {
     }
     if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'diff') {
+    if (command === 'retention') {
+      console.log(retention(root,values));
+    } else if (command === 'diff') {
       const result = diffNotes(root, input, values.to);
       console.log(values.json ? JSON.stringify(result, null, 2) : formatDiff(result));
     } else if (command === 'export') {
