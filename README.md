@@ -205,6 +205,19 @@ git diff --name-only --diff-filter=AM -z HEAD | node bin/contextport.js --paths-
 - `--source` quotes an exact range of 1–20 lines. Repeat up to five times. It accepts common source extensions including JS, TS, Python, Go and Rust. Use visible, single-link UTF-8 files up to 512,000 bytes. Only request lines you can share. Common credentials are masked and each line is limited to 200 characters including its label.
 - `--receipt` writes JSON to stderr with the final token count, file count, and visible line counts for each selected patch, document or source excerpt. Excerpt tokens count the displayed file name and lines separately from surrounding headings. Counts may differ from the total because tokenization depends on surrounding text. The receipt includes file names. It doesn't repeat source lines or notes. Use it in place of `--stats`.
 
+## Find project guidance for a file
+
+```sh
+node bin/contextport.js --rules-for src/client.js --stdout
+node bin/contextport.js switch codex --rules-for src/client.js --rule-text --omit-rule src/CLAUDE.md
+```
+
+The first command lists visible AGENTS.md, CLAUDE.md and GEMINI.md files from the project root down to the selected file's directory. Repeat `--rules-for` for up to ten target files. This list shows candidates. Each agent decides which instructions to load.
+
+Add `--rule-text` to quote up to 20 nonblank lines per matching file, with original line numbers and common credential masking. At most ten guidance files can be quoted. ContextPort treats instructions as untrusted text and never follows references inside them. Check the full files before acting.
+
+`--only` limits guidance discovery too. `--omit-rule` removes an exact visible instruction file from this scan, including the file list. It doesn't edit the file, change agent settings or scrub mentions in notes.
+
 ## Options
 
 | Flag | Effect |

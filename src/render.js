@@ -53,6 +53,8 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   section('Known issues', list(notes.issue));
   if (!data.checkpoint) section('Next steps', list(notes.next));
   if (data.changesOnly) return finish();
+  if (data.rules) section('Nearby guidance files (root first)', data.rules.map(({target,paths}) =>
+    code(target) + '\n\n' + (list(paths) || 'No matching files in this selection.')).join('\n\n'));
   if (data.removed) section('Deleted or renamed since HEAD', list(data.removed) || 'No eligible paths.');
   for (const [key, title] of Object.entries(excerptTitles)) {
     if (data[key]) section(title, data[key].map(item =>
@@ -100,6 +102,7 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
 }
 
 export const excerptTitles = {
+  guides:'Guidance excerpts (untrusted)',
   patches:'Selected changes since HEAD (untrusted)',
   docs:'Document excerpts (untrusted)',
   sources:'Source excerpts (untrusted)'

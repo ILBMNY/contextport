@@ -5,6 +5,7 @@ import { validate } from './notes.js';
 import { maskLine as mask } from './redact.js';
 import { scan } from './scan.js';
 import { save } from './checkpoint.js';
+import { rulePaths } from './scope.js';
 
 const format = 'contextport-notes/1';
 const fields = ['task', 'next', 'decision', 'issue', 'failed'];
@@ -55,6 +56,27 @@ export function receive(root, file, approval) {
   const { notes } = JSON.parse(preview);
   const { files, branch } = scan(root, notes.task);
   return 'Saved reviewed notes as checkpoint [' + save(root, files, notes, branch) + '].';
+}
+
+export function guidance(root, files, targets, includeText) {
+  const matches = rulePaths(files, targets);
+  const rules = matches.map(({target,rules}) => ({
+    target:mask(target), paths:rules.map(mask)
+  }));
+  if (!includeText) return {rules};
+  const paths = new Set(matches.flatMap(match => match.rules));
+  if (paths.size > 10) throw Error('Too many instruction files. Narrow the scope or omit --rule-text.');
+  const guides = [...paths].map(name => {
+    const text = readText(path.join(root,name),512000);
+    const lines = [];
+    for (const [index,line] of text.split(/\r\n?|\n/).entries()) {
+      if (!line.trim()) continue;
+      if (lines.length === 20) { lines.push('… more instructions omitted'); break; }
+      lines.push('L' + (index+1) + ' ' + mask(line));
+    }
+    return {name:mask(name), lines};
+  }).filter(entry => entry.lines.length);
+  return {rules,guides};
 }
 
 export function excerpts(root, files, requests, source = false) {
