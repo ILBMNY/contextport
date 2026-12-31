@@ -17,7 +17,7 @@ function sample(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir,'main.js'), 'const hiddenBody = 1');
   execFileSync(process.execPath, [cli,'save',dir,'--task','Pagination','--failed','token=privatevalue']);
-  fs.writeFileSync(path.join(dir,'main.js'), 'changed');
+  fs.writeFileSync(path.join(dir,'main.js'), 'export function paginate() { return "hiddenBody"; }');
   fs.writeFileSync(path.join(dir,'.env'), 'privatevalue');
   return dir;
 }
@@ -51,6 +51,11 @@ test('real MCP client lists, searches and resumes without writing', {timeout:300
     const call = (name,args) => client.callTool({name,arguments:args});
     const search = await call('contextport_search',{query:'pagination'});
     const [entry] = JSON.parse(search.content[0].text);
+    const related = await call('contextport_search',{query:'pagination error',related:true});
+    assert.equal(JSON.parse(related.content[0].text)[0].reason,'keyword');
+    const mapped = await call('contextport_resume',{changesOnly:false,map:true});
+    assert.match(mapped.content[0].text,/paginate:1/);
+    assert.doesNotMatch(mapped.content[0].text,/hiddenBody/);
     const result = await call('contextport_resume',{id:entry.id,maxTokens:128});
     const output = result.content[0].text;
     assert.match(output,/Pagination/);

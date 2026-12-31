@@ -176,3 +176,23 @@ if (hit) console.log(project.resume({ id: hit.id, maxTokens: 512 }));
 ```
 
 The packaged CLI and JavaScript API work without MCP. For MCP with a local tarball install, install `@modelcontextprotocol/sdk@^1.32.3` and `zod@^4.6.7` next to ContextPort in the same npm project.
+
+## Find related work and map the code
+
+When an exact search misses, try the same terms with `--related`. The following commands use a source checkout with `npm ci`.
+
+```sh
+node bin/contextport.js search "cursor" ../my-app --related --limit 4 --redact
+node bin/contextport.js ../my-app --stdout --map --focus src/search.ts --redact
+node bin/contextport.js resume ../my-app --map --max-tokens 800 --redact
+```
+
+Related search ranks individual keywords using BM25. It then looks for notes that share distinctive terms with the three strongest matches. For example, an old cursor bug may mention repeated results, which also appear in a later note about pagination. Direct matches come first. The labels show which words linked each result. This runs locally without an embedding model. It needs at least one keyword match and can miss synonyms or surface unrelated work. Default search still requires every term.
+
+The optional code map uses the TypeScript parser to show named exports with line numbers and links between local ES modules. Focused files, changed files, task matches and their dependencies influence ranking. Only visible relative imports and re-exports are linked. Package aliases, dynamic imports and CommonJS calls are outside this first version. No project code is executed. Symbol names can be sensitive. Review the output before sharing.
+
+The map considers up to 400 JS/TS files, 8 MiB of text total and 512,000 bytes per file. It lists up to 20 rows, eight names and four dependencies per row. For a packaged installation add `typescript@5.9` alongside ContextPort. For JavaScript and MCP, pass `related: true` to search or `changesOnly: false, map: true` to resume.
+
+When a handoff exceeds its budget the formatter tries to keep one complete line each for the goal, next step, issue, failed attempt, focus and decision before spending room on longer lists. Review the trimming notice. A single long entry can still be left out.
+
+Run `node tools/benchmark.mjs` from this checkout to reproduce the small synthetic retrieval and token-budget checks. These fixtures test known cases, not real-world success rates.

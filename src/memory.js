@@ -4,6 +4,7 @@ import { checkpoints, load, revision, save } from './checkpoint.js';
 import { redact } from './redact.js';
 import { projectNotes } from './notes.js';
 import { scan } from './scan.js';
+import { rankRelated } from './rank.js';
 
 const clean = value => String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ');
 
@@ -11,20 +12,27 @@ export function listRecords(root, query, flags) {
   const limit = flags.limit ?? '10';
   if (!/^([1-9]\d?|10[01])$/.test(limit)) throw Error('--limit must be 1 to 101.');
   const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
-  const rows = [];
+  let rows = [];
+  const candidates = [];
   for (const item of checkpoints(root)) {
     if (flags.branch && item.branch !== flags.branch) continue;
     const { id, savedAt, branch, commit, notes } = item;
     const display = value => flags.redact ? redact(clean(value)) : clean(value);
     const title = display(notes.task).toLowerCase();
     const fields = Object.values(notes).flat().map(display);
-    const text = [...fields, display(branch), commit].join(' ').toLowerCase();
+    const row = { id, savedAt: new Date(savedAt).toISOString(), branch: display(branch), commit,
+      task: display(notes.task) };
+    if (flags.related && terms.length) {
+      candidates.push({ row, fields });
+      continue;
+    }
+    const text = [...fields, row.branch, commit].join(' ').toLowerCase();
     if (!terms.every(term => text.includes(term))) continue;
     const score = terms.filter(term => title.includes(term)).length;
     const match = fields.find(field => terms.some(term => field.toLowerCase().includes(term)));
-    rows.push({ score, id, savedAt: new Date(savedAt).toISOString(), branch: display(branch), commit,
-      task: display(notes.task), match });
+    rows.push({ ...row, score, match });
   }
+  if (candidates.length) rows = rankRelated(candidates, query);
   rows.sort((a,b) => b.score - a.score || b.savedAt.localeCompare(a.savedAt));
   return rows.slice(0, Number(limit)).map(({score, ...row}) => row);
 }
@@ -33,7 +41,8 @@ export function history(root, query, flags) {
   const results = listRecords(root, query, flags);
   if (flags.json) return JSON.stringify(results, null, 2);
   return results.map(r => [r.id ?? 'latest', r.savedAt, r.branch, r.commit?.slice(0,10),
-    r.task, r.match !== r.task && r.match].filter(Boolean).join('  ')).join('\n') || 'No matching checkpoints.';
+    r.task, r.match !== r.task && r.match, r.reason && '[' + r.reason + ': ' + r.matchedTerms.join(', ') + ']']
+    .filter(Boolean).join('  ')).join('\n') || 'No matching checkpoints.';
 }
 
 export function select(root, flags) {

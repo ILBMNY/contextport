@@ -41,6 +41,10 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   if (!data.checkpoint) section('Next steps', list(notes.next));
   if (data.changesOnly) return finish();
   section('Task matches', list(data.related));
+  if (data.map) {
+    const summary = list(data.map.lines, 20) || 'No matching exports or local imports.';
+    section('Code map', summary + (data.map.skipped ? '\n\nSkipped ' + data.map.skipped + ' files.' : ''));
+  }
   section('Git', [branch && 'Branch ' + code(branch),
     changes && (changes.length ? 'Changes in scanned files\n\n' + list(changes) : 'No changes in scanned files.'),
     history && 'Recent commits\n\n' + list(history.split(/\r?\n/))

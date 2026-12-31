@@ -17,6 +17,8 @@ const help = `Usage: contextport [directory] [options]
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
   search QUERY [directory]   Search notes, branches and commits using history options
+  --related         Rank keywords and include notes with shared vocabulary
+  --map             Show a JavaScript/TypeScript symbol and dependency map
   --at ID                    Resume or switch from a checkpoint ID
   --branch NAME              Filter history or resume the latest save on a branch
   resume [directory]         Print the saved notes and refreshed project report
@@ -47,6 +49,7 @@ try {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
+    related: { type: 'boolean' }, map: { type: 'boolean' },
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
     at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
     interval: { type: 'string' }, once: { type: 'boolean' }, json: { type: 'boolean' }, redact: { type: 'boolean' },
@@ -71,15 +74,16 @@ try {
     if (values.branch === '') throw Error('Expected a branch name.');
     const noteFlags = ['task','decision','issue','next','failed','no-notes'];
     const listing = ['branch','limit','json','redact'];
-    const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact'];
+    const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact','map'];
     const options = { mcp: [], save: noteFlags, watch: [...noteFlags,'interval','once'],
-      history: listing, search: listing, resume: output, switch: output };
+      history: listing, search: [...listing,'related'], resume: output, switch: output };
+    if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
     if (command) {
       for (const key of Object.keys(values)) {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at','branch','limit','json','interval','once']) {
+      for (const key of ['changes-only','at','branch','limit','json','interval','once','related']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -110,7 +114,7 @@ try {
       const sample = values.demo ? demo(values) : null;
       const saved = command && select(root, values);
       const notes = saved ? (values['no-notes'] ? {} : saved.notes) : sample?.notes ?? projectNotes(root, values);
-      const data = sample?.data ?? scan(root, notes.task, values.focus);
+      const data = sample?.data ?? scan(root, notes.task, values.focus, values.map);
       data.redact = values.redact;
       if (saved) {
         data.checkpoint = compare(root, data.files, saved);
