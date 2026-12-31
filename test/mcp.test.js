@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { openProject } from 'contextport';
+import { count } from '../src/budget.js';
+
+const cli = fileURLToPath(new URL('../bin/contextport.js', import.meta.url));
+
+function sample(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contextport mcp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir,'main.js'), 'const hiddenBody = 1');
+  execFileSync(process.execPath, [cli,'save',dir,'--task','Pagination','--failed','token=privatevalue']);
+  fs.writeFileSync(path.join(dir,'main.js'), 'changed');
+  fs.writeFileSync(path.join(dir,'.env'), 'privatevalue');
+  return dir;
+}
+
+test('public API scopes memory to one project and searches masked text', t => {
+  const dir = sample(t);
+  const project = openProject(dir);
+  assert.deepEqual(project.search({query:'privatevalue'}), []);
+  const [item] = project.search({query:'pagination'});
+  assert.equal(item.task,'Pagination');
+  assert.throws(() => project.resume({id:'../outside'}));
+  assert.throws(() => project.search({limit:21}));
+  assert.throws(() => project.resume({maxTokens:0}));
+  const result = project.resume({id:item.id,changesOnly:false});
+  assert.match(result,/Updated: main.js/);
+  assert.doesNotMatch(result,/privatevalue|hiddenBody|\.env/);
+  assert.throws(() => openProject(path.parse(dir).root));
+  assert.notEqual(spawnSync(process.execPath,[cli,'mcp']).status,0);
+});
+
+test('real MCP client lists, searches and resumes without writing', {timeout:30000}, async t => {
+  const dir = sample(t);
+  const before = fs.readFileSync(path.join(dir,'.contextport/checkpoint.json'));
+  const client = new Client({name:'integration-test',version:'1.0.0'});
+  const transport = new StdioClientTransport({ command:process.execPath, args:[cli,'mcp',dir] });
+  await client.connect(transport);
+  try {
+    const {tools} = await client.listTools();
+    assert.deepEqual(tools.map(tool=>tool.name).sort(),['contextport_resume','contextport_search']);
+    assert.ok(tools.every(tool=>tool.annotations.readOnlyHint));
+    const call = (name,args) => client.callTool({name,arguments:args});
+    const search = await call('contextport_search',{query:'pagination'});
+    const [entry] = JSON.parse(search.content[0].text);
+    const result = await call('contextport_resume',{id:entry.id,maxTokens:128});
+    const output = result.content[0].text;
+    assert.match(output,/Pagination/);
+    assert.match(output,/REDACTED/);
+    assert.doesNotMatch(output,/privatevalue|\.env|## Files/);
+    assert.ok(count(output) <= 128);
+    for (const args of [{directory:'..'},{id:'../outside'},{maxTokens:999999},{redact:false}]) {
+      const rejected = await call('contextport_resume',args);
+      assert.equal(rejected.isError,true);
+    }
+    const missing = await call('contextport_resume',{id:'000000000000'});
+    assert.equal(missing.isError,true);
+    assert.ok(!missing.content[0].text.includes(dir));
+    assert.deepEqual(fs.readFileSync(path.join(dir,'.contextport/checkpoint.json')),before);
+    assert.ok(!fs.existsSync(path.join(dir,'CONTEXT.md')));
+  } finally { await client.close(); }
+});

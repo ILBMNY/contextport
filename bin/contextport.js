@@ -13,6 +13,7 @@ import { capture, freshness, history, select, watch } from '../src/memory.js';
 const help = `Usage: contextport [directory] [options]
 
   save [directory]           Save locally and archive the previous checkpoint
+  mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
   search QUERY [directory]   Search notes, branches and commits using history options
@@ -59,7 +60,7 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp'];
     const command = commands.includes(positionals[0]) && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
     if (command === 'search' && !query?.trim()) throw Error('Expected a search query.');
@@ -71,7 +72,7 @@ try {
     const noteFlags = ['task','decision','issue','next','failed','no-notes'];
     const listing = ['branch','limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact'];
-    const options = { save: noteFlags, watch: [...noteFlags,'interval','once'],
+    const options = { mcp: [], save: noteFlags, watch: [...noteFlags,'interval','once'],
       history: listing, search: listing, resume: output, switch: output };
     if (command) {
       for (const key of Object.keys(values)) {
@@ -88,8 +89,15 @@ try {
     if (values.demo && (positionals.length || values.init || values.force)) {
       throw Error('--demo cannot be combined with a directory, --init or --force.');
     }
+    if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'history' || command === 'search') {
+    if (command === 'mcp') {
+      const { serve } = await import('../src/mcp.js').catch(err => {
+        if (err.code !== 'ERR_MODULE_NOT_FOUND') throw err;
+        throw Error('MCP requires @modelcontextprotocol/sdk 1.x and zod 4.x. See README for installation.');
+      });
+      await serve(root);
+    } else if (command === 'history' || command === 'search') {
       console.log(history(root, query, values));
     } else if (command === 'watch') {
       watch(root, values);

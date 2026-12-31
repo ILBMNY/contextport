@@ -140,3 +140,39 @@ These filters can't detect secrets. Source files and manifests over 512,000 byte
 Run `npm test` from the checkout. The [starter tasks](CONTRIBUTING.md#starter-tasks) list the source files and test cases for each change.
 
 [Report a bug](https://github.com/ILBMNY/contextport/issues/new/choose) · [CI results](https://github.com/ILBMNY/contextport/actions/workflows/test.yml) · [MIT license](LICENSE)
+
+## Connect a coding agent
+
+The source checkout includes a read-only MCP server. Run `npm ci --ignore-scripts` in this checkout. Save a checkpoint in a trusted project before connecting. For clients that use an `mcpServers` configuration, replace both paths below with absolute paths.
+
+```json
+{
+  "mcpServers": {
+    "contextport": {
+      "command": "node",
+      "args": ["/path/to/contextport/bin/contextport.js", "mcp", "/path/to/my-app"]
+    }
+  }
+}
+```
+
+Ask the agent to search for a bug and resume the matching checkpoint. The server uses standard input and output. It opens no network port. Each process handles one directory selected at startup.
+
+- `contextport_search` accepts an optional query (up to 200 characters) and limit (1–20, default 5). Omit the query for the latest saves.
+- `contextport_resume` accepts an optional checkpoint ID, a token budget (`maxTokens`, 128–4096, default 800) and `changesOnly` (default true). Set it to false for the full project inventory.
+
+Both tools mask common credentials. They still expose matching notes, branch names, paths and project metadata to the client, which may send them to a model provider. Only connect trusted clients to trusted repositories. This is not an operating system sandbox. The server cannot save, switch projects or run a caller-supplied command.
+
+## Use the JavaScript API
+
+From this checkout or a project with the packaged build installed, use the ESM export. The synchronous API has the same defaults as the two MCP tools. TypeScript declarations ship with the package.
+
+```js
+import { openProject } from 'contextport';
+
+const project = openProject('../my-app');
+const [hit] = project.search({ query: 'cursor', limit: 1 });
+if (hit) console.log(project.resume({ id: hit.id, maxTokens: 512 }));
+```
+
+The packaged CLI and JavaScript API work without MCP. For MCP with a local tarball install, install `@modelcontextprotocol/sdk@^1.32.3` and `zod@^4.6.7` next to ContextPort in the same npm project.
