@@ -59,7 +59,7 @@ export function scan(root, task, focus, withMap = false, options = {}) {
   }
   walk(root, '', []);
   const status = repo ? git(root, 'status','--porcelain=v1','--no-renames','-z','-uall') : null;
-  const scoped = restrict(files, options.only);
+  const scoped = restrict(files, options.only, options['omit-rule']);
   const visible = new Set(scoped);
   const changes = status === null ? null : status.split('\0').filter(s => visible.has(s.slice(3)));
   const selection = prioritize(scoped, changes, task, focus);

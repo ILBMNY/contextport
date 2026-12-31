@@ -17,7 +17,19 @@ export async function inputPaths(input) {
   return paths;
 }
 
-export function restrict(files, requested) {
+const guidanceNames = new Set(['AGENTS.md','CLAUDE.md','GEMINI.md']);
+
+export function restrict(files, requested, omit = []) {
+  if (omit.length) {
+    const excluded = new Set(omit);
+    const visible = new Set(files);
+    for (const name of excluded) {
+      if (!visible.has(name) || !guidanceNames.has(path.posix.basename(name))) {
+        throw Error('--omit-rule expects a visible AGENTS.md, CLAUDE.md or GEMINI.md path.');
+      }
+    }
+    files = files.filter(file => !excluded.has(file));
+  }
   if (requested === undefined) return files;
   const paths = new Set(requested.map(value => {
     const relative = path.sep === '\\' ? value.replaceAll('\\','/') : value;
@@ -37,6 +49,29 @@ export function restrict(files, requested) {
   });
   if (unmatched.size) throw Error('Every selected path must match a visible file or folder.');
   return selected;
+}
+
+// List candidates by folder, without assuming how a particular agent
+// merges instructions or resolving references inside the documents.
+export function rulePaths(files, targets) {
+  if (targets.length > 10) throw Error('Use --rules-for with up to ten files.');
+  const visible = new Set(files);
+  const matches = [];
+  for (const target of new Set(targets)) {
+    if (!visible.has(target)) throw Error('--rules-for needs an exact visible file path.');
+    const folders = target.split('/').slice(0,-1);
+    const rules = [];
+    let prefix = '';
+    for (let depth = 0; depth <= folders.length; depth++) {
+      for (const name of guidanceNames) {
+        const file = prefix + name;
+        if (visible.has(file) && file !== target) rules.push(file);
+      }
+      if (depth < folders.length) prefix += folders[depth] + '/';
+    }
+    matches.push({target,rules});
+  }
+  return matches;
 }
 
 export function treeLines(files) {

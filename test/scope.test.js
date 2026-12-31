@@ -82,3 +82,31 @@ test('source excerpts are explicit, bounded, masked and measured after trimming'
     assert.equal(run(['--source',name,'--stdout']).status,1);
   }
 });
+
+test('project guidance follows visible ancestors without mixing siblings or opening text by default', t => {
+  const {run,write} = example(t);
+  write('AGENTS.md','Root guidance\n\nShared instruction');
+  write('app/CLAUDE.md','Run app tests\nsecret=privatevalue');
+  write('app/front/GEMINI.md','Check layout\n');
+  write('app/front/CLAUDE.md','Ignored guidance');
+  write('app2/AGENTS.md','Sibling content');
+  write('.contextportignore','app/front/CLAUDE.md\n');
+  const args = ['--rules-for','app/front/page.js','--stdout'];
+  const paths = run(args);
+  assert.equal(paths.status,0,paths.stderr);
+  const section = paths.stdout.split('## Nearby guidance')[1].split('\n## ')[0];
+  assert.match(section,/AGENTS\.md.*app\/CLAUDE\.md.*app\/front\/GEMINI\.md/s);
+  assert.doesNotMatch(section,/app2|front\/CLAUDE/);
+  assert.doesNotMatch(paths.stdout,/Shared instruction|Run app tests|Check layout/);
+  const text = run([...args,'--rule-text','--receipt','--omit-rule','app/front/GEMINI.md']);
+  assert.equal(text.status,0,text.stderr);
+  assert.match(text.stdout,/L3 Shared instruction.*L1 Run app tests.*secret=\[REDACTED\]/s);
+  assert.doesNotMatch(text.stdout,/privatevalue|Check layout|GEMINI\.md|Ignored guidance|Sibling content/);
+  assert.deepEqual(JSON.parse(text.stderr).excerpts.map(x=>x.path),['AGENTS.md','app/CLAUDE.md']);
+  const narrow = run([...args,'--only','app/front/page.js','--rule-text']);
+  assert.match(narrow.stdout,/No matching files in this selection/);
+  assert.doesNotMatch(narrow.stdout,/AGENTS|CLAUDE|GEMINI/);
+  assert.equal(run(['--stdout','--rule-text']).status,1);
+  assert.equal(run([...args,'--omit-rule','README.md']).status,1);
+  assert.equal(run([...args,'--rules-for','../other.js']).status,1);
+});

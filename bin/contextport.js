@@ -8,7 +8,7 @@ import { projectNotes } from '../src/notes.js';
 import { count, tokenEncoding } from '../src/budget.js';
 import { demo } from '../src/demo.js';
 import { compare } from '../src/checkpoint.js';
-import { bundle, receive, excerpts } from '../src/exchange.js';
+import { bundle, receive, excerpts, guidance } from '../src/exchange.js';
 import { diffNotes, formatDiff } from '../src/diff.js';
 import { retention } from '../src/retention.js';
 import { capture, freshness, history, watch } from '../src/memory.js';
@@ -28,6 +28,9 @@ const help = `Usage: contextport [directory] [options]
   --doc PATH#L1-L5           Quote selected visible .md or .txt lines (repeatable)
   --source PATH#L1-L5        Quote selected source lines with masking (repeatable)
   --only PATH                Restrict inventory to a visible file or folder (repeatable)
+  --rules-for FILE           List nearby AGENTS.md, CLAUDE.md and GEMINI.md files
+  --rule-text                Quote up to 20 nonblank lines from each matched file
+  --omit-rule FILE           Exclude a specific guidance file from the scan
   --paths-from-stdin         Add exact newline or NUL-separated paths to the selection
   --tree                     Show a nested tree instead of a flat file list
   --receipt                  Print JSON counts and excerpt costs to stderr
@@ -80,6 +83,7 @@ try {
     'changes-only': { type: 'boolean' },
     field: many, doc: many, apply: { type: 'string' },
     source: many, only: many, 'paths-from-stdin': {type:'boolean'},
+    'rules-for': many, 'rule-text': {type:'boolean'}, 'omit-rule': many,
     tree: {type:'boolean'}, receipt: {type:'boolean'},
     patch: many, 'git-changes': { type: 'boolean' },
     to: { type: 'string' },
@@ -118,6 +122,7 @@ try {
     const listing = [...filters,'limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at',...filters,'redact','map'];
     output.push('doc','encoding','patch','git-changes','source','only','paths-from-stdin','tree','receipt');
+    output.push('rules-for','rule-text','omit-rule');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       timeline: ['radius','same-goal','json'],
       retention: ['keep','restore','apply'],
@@ -132,6 +137,11 @@ try {
       throw Error('A path selection excludes --demo and --git-changes.');
     }
     if (values.receipt && values.stats) throw Error('Choose --stats or --receipt.');
+    if (values['rule-text'] && !values['rules-for']) throw Error('--rule-text requires --rules-for.');
+    if ((values['rules-for'] || values['omit-rule']) && (values.demo || values['changes-only'])) {
+      throw Error('Guidance options require a full project scan.');
+    }
+    if (values['omit-rule'] && values['git-changes']) throw Error('--omit-rule excludes --git-changes.');
     if ((values.patch || values['git-changes']) && (values.demo || values['changes-only'])) {
       throw Error('--patch and --git-changes require a full project scan.');
     }
@@ -196,6 +206,9 @@ try {
       data.redact = values.redact;
       data.encoding = encoding;
       data.tree = values.tree;
+      if (values['rules-for']) {
+        Object.assign(data, guidance(root, data.files, values['rules-for'], values['rule-text']));
+      }
       if (values.doc) data.docs = excerpts(root, data.files, values.doc);
       if (values.source) data.sources = excerpts(root, data.files, values.source, true);
       if (saved) {
