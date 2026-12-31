@@ -7,22 +7,30 @@ import { fileCount, render } from '../src/render.js';
 import { projectNotes } from '../src/notes.js';
 import { count } from '../src/budget.js';
 import { demo } from '../src/demo.js';
-import { save, load, compare } from '../src/checkpoint.js';
+import { compare } from '../src/checkpoint.js';
+import { capture, freshness, history, select, watch } from '../src/memory.js';
 
 const help = `Usage: contextport [directory] [options]
 
-  save [directory]           Replace the local checkpoint with current notes and file metadata
+  save [directory]           Save locally and archive the previous checkpoint
+  watch [directory]          Save on change (--interval seconds, default 60, or --once)
+  history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
+  search QUERY [directory]   Search notes, branches and commits using history options
+  --at ID                    Resume or switch from a checkpoint ID
+  --branch NAME              Filter history or resume the latest save on a branch
   resume [directory]         Print the saved notes and refreshed project report
   switch TARGET [directory]  Print a handoff for claude, codex, chatgpt or gemini
   --changes-only    With resume or switch, omit the full project inventory
-  Use ./save, ./resume or ./switch for directories with those names.
+  Prefix a directory matching a command with ./ to scan it.
 
   --demo            Preview a built-in sample without scanning your files
   --init            Create editable .contextport/notes.json and exit
   --no-notes        Skip saved notes for this run
+  --redact          Mask common credential patterns in previews and history
   --task TEXT       Current goal
   --decision TEXT   Record a decision (repeatable)
   --issue TEXT      Known issue (repeatable)
+  --failed TEXT     Failed approach and reason (repeatable)
   --next TEXT       Suggested next step (repeatable)
   --max-chars N     Limit Markdown length (minimum 512)
   --max-tokens N    Limit Markdown to N o200k_base tokens (minimum 128)
@@ -38,7 +46,9 @@ try {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
-    task: { type: 'string' }, decision: many, issue: many, next: many,
+    task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
+    at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
+    interval: { type: 'string' }, once: { type: 'boolean' }, json: { type: 'boolean' }, redact: { type: 'boolean' },
     'max-chars': { type: 'string' },
     'max-tokens': { type: 'string' }, focus: many, stats: { type: 'boolean' },
     version: { type: 'boolean', short: 'v' },
@@ -49,18 +59,27 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const command = ['save', 'resume', 'switch'].includes(positionals[0]) && positionals.shift();
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch'];
+    const command = commands.includes(positionals[0]) && positionals.shift();
+    const query = command === 'search' ? positionals.shift() : '';
+    if (command === 'search' && !query?.trim()) throw Error('Expected a search query.');
     const target = command === 'switch' ? positionals.shift() : undefined;
     if (command === 'switch' && !['claude','codex','chatgpt','gemini'].includes(target)) {
       throw Error('Choose a target: claude, codex, chatgpt or gemini.');
     }
-    if (values['changes-only'] && !command) throw Error('--changes-only requires resume or switch.');
+    if (values.branch === '') throw Error('Expected a branch name.');
+    const noteFlags = ['task','decision','issue','next','failed','no-notes'];
+    const listing = ['branch','limit','json','redact'];
+    const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at','branch','redact'];
+    const options = { save: noteFlags, watch: [...noteFlags,'interval','once'],
+      history: listing, search: listing, resume: output, switch: output };
     if (command) {
-      const allowed = command === 'save'
-        ? ['task','decision','issue','next','no-notes']
-        : ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only'];
       for (const key of Object.keys(values)) {
-        if (!allowed.includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
+        if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
+      }
+    } else {
+      for (const key of ['changes-only','at','branch','limit','json','interval','once']) {
+        if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
     if (positionals.length > 1) throw Error('Expected one project directory.');
@@ -70,21 +89,24 @@ try {
       throw Error('--demo cannot be combined with a directory, --init or --force.');
     }
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'save') {
-      const notes = projectNotes(root, values);
-      const { files } = scan(root, notes.task);
-      save(root, files, notes);
-      console.log('Saved .contextport/checkpoint.json (' + fileCount(files.length) + '). Run contextport resume to review.');
+    if (command === 'history' || command === 'search') {
+      console.log(history(root, query, values));
+    } else if (command === 'watch') {
+      watch(root, values);
+    } else if (command === 'save') {
+      capture(root, values);
     } else if (values.init) {
       projectNotes(root, values);
       console.log('Created .contextport/notes.json. Edit your notes, then run with --stdout to preview.');
     } else {
       const sample = values.demo ? demo(values) : null;
-      const saved = command && load(root);
+      const saved = command && select(root, values);
       const notes = saved ? (values['no-notes'] ? {} : saved.notes) : sample?.notes ?? projectNotes(root, values);
       const data = sample?.data ?? scan(root, notes.task, values.focus);
+      data.redact = values.redact;
       if (saved) {
         data.checkpoint = compare(root, data.files, saved);
+        data.warning = freshness(root, saved, data.branch);
         data.target = target;
         data.changesOnly = values['changes-only'];
         values.stdout = true;

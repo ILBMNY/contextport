@@ -25,8 +25,32 @@ function directory(root, create) {
   return dir;
 }
 
-export function load(root) {
+const validId = /^[0-9a-f]{12}$/;
+
+function archive(root, create = false) {
+  const dir = path.join(directory(root, false), 'history');
+  const info = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (info && !info.isDirectory()) throw Error('Unsafe history directory.');
+  if (!info && create) fs.mkdirSync(dir, { mode: 0o700 });
+  return info || create ? dir : null;
+}
+
+export function load(root, id) {
+  if (id !== undefined && !validId.test(id)) throw Error('Expected a 12-character checkpoint ID.');
   const file = path.join(directory(root, false), filename);
+  if (id) {
+    const dir = archive(root);
+    if (dir) {
+      const older = path.join(dir, id + '.json');
+      if (fs.lstatSync(older, { throwIfNoEntry: false })) return read(older, id);
+    }
+  }
+  const latest = read(file);
+  if (id && id !== latest.id) throw Error('Unknown checkpoint ID.');
+  return latest;
+}
+
+function read(file, id) {
   const info = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!info) throw Error('No checkpoint yet. Run contextport save first.');
   if (!info.isFile() || info.nlink !== 1 || info.size > limit) throw Error('Unsafe checkpoint file.');
@@ -40,25 +64,77 @@ export function load(root) {
     throw Error('Invalid or unsupported checkpoint.');
   }
   validate(saved.notes);
+  if ((id && saved.id !== id) ||
+      (saved.id !== undefined && (typeof saved.id !== 'string' || !validId.test(saved.id))) ||
+      (saved.branch != null && typeof saved.branch !== 'string') ||
+      (saved.commit != null && (typeof saved.commit !== 'string' || !/^[a-f0-9]{40,64}$/.test(saved.commit)))) {
+    throw Error('Invalid checkpoint metadata.');
+  }
   return saved;
 }
 
-export function save(root, files, notes) {
+export function* checkpoints(root) {
+  const latest = load(root);
+  yield latest;
+  const dir = archive(root);
+  if (!dir) return;
+  const entries = fs.readdirSync(dir);
+  if (entries.length > 100) throw Error('Too many history entries. Inspect .contextport/history.');
+  for (const name of entries) {
+    if (!/^[0-9a-f]{12}\.json$/.test(name)) continue;
+    const id = name.slice(0, 12);
+    if (id !== latest.id) yield read(path.join(dir, name), id);
+  }
+}
+
+export function revision(root) {
+  const result = spawnSync('git', ['rev-parse', '--verify', 'HEAD'],
+    { cwd: root, encoding: 'utf8', timeout: 5000 });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+export function save(root, files, notes, branch, automatic = false) {
   validate(notes);
-  const tracked = spawnSync('git', ['ls-files', '-z', '--', '.contextport/checkpoint.json'],
+  const tracked = spawnSync('git', ['ls-files', '-z', '--', '.contextport/checkpoint.json', '.contextport/history'],
     { cwd: root, encoding: 'utf8', timeout: 5000 });
   if (tracked.stdout || (tracked.status !== 0 && fs.existsSync(path.join(root, '.git')))) {
     throw Error('Cannot safely save. Verify that Git is available and the checkpoint is untracked.');
   }
-  const data = { format, savedAt: new Date().toISOString(), notes, files: snapshot(root, files) };
+  const data = { format, id: randomUUID().slice(-12), savedAt: new Date().toISOString(),
+    branch: branch || null, commit: revision(root), notes, files: snapshot(root, [...files].sort()) };
   const json = JSON.stringify(data) + '\n';
   if (Buffer.byteLength(json) > limit) throw Error('Checkpoint exceeds 8 MiB. Exclude more files.');
   const dir = directory(root, true);
   const file = path.join(dir, filename);
-  if (fs.lstatSync(file, { throwIfNoEntry: false })) load(root);
-  ensureIgnored(dir);
-  const tmp = path.join(dir, randomUUID() + '.tmp');
-  fs.writeFileSync(tmp, json, { flag: 'wx', mode: 0o600 });
+  const lock = path.join(dir, 'saving.lock');
+  fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+  try {
+    const previous = fs.lstatSync(file, { throwIfNoEntry: false }) && load(root);
+    ensureIgnored(dir);
+    if (previous) {
+      if (automatic && previous.branch === data.branch && previous.commit === data.commit &&
+          JSON.stringify(previous.notes) === JSON.stringify(notes) &&
+          JSON.stringify(previous.files) === JSON.stringify(data.files)) return null;
+      const history = archive(root, true);
+      const id = previous.id ?? randomUUID().slice(-12);
+      const dest = path.join(history, id + '.json');
+      const content = JSON.stringify({ ...previous, id }) + '\n';
+      if (Buffer.byteLength(content) > limit) throw Error('Previous checkpoint too large to archive.');
+      if (fs.lstatSync(dest, { throwIfNoEntry: false })) {
+        if (JSON.stringify(read(dest, id)) !== content.trim()) throw Error('Archive ID collision.');
+      } else {
+        if (fs.readdirSync(history).length >= 100) throw Error('History full. Move older archives to private storage.');
+        atomicWrite(dest, content);
+      }
+    }
+    atomicWrite(file, json);
+    return data.id;
+  } finally { fs.unlinkSync(lock); }
+}
+
+function atomicWrite(file, content) {
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  fs.writeFileSync(tmp, content, { flag: 'wx', mode: 0o600 });
   try { fs.renameSync(tmp, file); }
   finally { fs.rmSync(tmp, { force: true }); }
 }

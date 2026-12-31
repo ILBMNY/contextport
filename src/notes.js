@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const fields = ['task', 'decision', 'issue', 'next'];
+const fields = ['task', 'decision', 'issue', 'next', 'failed'];
 const location = '.contextport/notes.json';
 
 export function validate(notes) {
@@ -9,7 +9,7 @@ export function validate(notes) {
     throw Error(location + ' must contain a JSON object.');
   }
   for (const [key, value] of Object.entries(notes)) {
-    if (!fields.includes(key)) throw Error('Unknown note field. Use task, decision, issue or next.');
+    if (!fields.includes(key)) throw Error('Unknown note field. Use task, decision, issue, failed or next.');
     const items = key === 'task' ? [value] : value;
     if (!Array.isArray(items) || items.length > 30 ||
         items.some(item => typeof item !== 'string' || item.length > 200)) {
