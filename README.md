@@ -114,6 +114,12 @@ node bin/contextport.js switch codex --doc 'docs/retries.md#L8-L12' --stdout
 
 Use exact project-relative paths with forward slashes. Pick up to five ranges of 1–20 lines from visible UTF-8 Markdown (`.md`) or text (`.txt`) files up to 512,000 bytes each. A single line like `README.md#L3` works too. Excerpts include line numbers and get common credential masking even without `--redact`. Long lines are clipped to 200 characters including the label. Report budgets still apply. This works on full scans, resume and switch. It doesn't store the excerpts in checkpoints.
 
+## What changed since the last handoff?
+
+Pick a checkpoint ID from `history`, then run `node bin/contextport.js diff ID` to compare it with the latest save. Add `--to SECOND_ID` for two specific saves or `--json` for a script.
+
+The comparison shows additions and removals by note field. It flags a change of branch or commit without printing either name or any file list. It masks common credentials before comparing and ignores repeated entries and list order. A missing decision might just have been left out of the next save. Check the code before treating it as reversed.
+
 ## Find an earlier attempt
 
 Ever spent an hour rediscovering why a fix didn't work? Record the reason once, then search for it later.
@@ -192,17 +198,20 @@ Ask the agent to search for a bug and resume the matching checkpoint. The server
 - `contextport_search` accepts an optional query (up to 200 characters) and limit (1–20, default 5). Omit the query for the latest saves.
 - `contextport_resume` accepts an optional checkpoint ID, a token budget (`maxTokens`, 128–4096, default 800) and `changesOnly` (default true). Set it to false for the full project inventory.
 
-Both tools mask common credentials. They still expose matching notes, branch names, paths and project metadata to the client, which may send them to a model provider. Only connect trusted clients to trusted repositories. This is not an operating system sandbox. The server cannot save, switch projects or run a caller-supplied command.
+- `contextport_diff` takes a starting checkpoint ID in `from` and an optional `to` ID. It returns changes in masked notes as JSON.
+
+All three tools mask common credentials. Search and resume can still expose notes, branch names, paths and project metadata to the client, which may send them to a model provider. Only connect trusted clients to trusted repositories. This is not an operating system sandbox. The server cannot save, switch projects or run a caller-supplied command.
 
 ## Use the JavaScript API
 
-From this checkout or a project with the packaged build installed, use the ESM export. The synchronous API has the same defaults as the two MCP tools. TypeScript declarations ship with the package.
+From this checkout or a project with the packaged build installed, use the ESM export. The synchronous API has the same defaults as the MCP tools. TypeScript declarations ship with the package.
 
 ```js
 import { openProject } from 'contextport';
 
 const project = openProject('../my-app');
 const [hit] = project.search({ query: 'cursor', limit: 1 });
+if (hit?.id) console.log(project.diff({ from: hit.id }));
 if (hit) console.log(project.resume({ id: hit.id, maxTokens: 512 }));
 ```
 
