@@ -482,3 +482,49 @@ test('document excerpts require explicit visible ranges and respect budgets', t 
   }
   assert.equal(run('resume','--changes-only',...args).status,1);
 });
+
+test('linked decisions survive automatic saves and warn on content changes even with identical metadata', t => {
+  const {write, file, run} = fixture(t);
+  const date = new Date(1700000000000);
+  const edit = value => {
+    write('cache.js',value);
+    fs.utimesSync(file('cache.js'),date,date);
+  };
+  edit('cache = true');
+  const args = ['save','--task','Review policy','--decision','Keep cache','--evidence','decision:1=cache.js'];
+  const preview = run(...args,'--preview');
+  assert.deepEqual(JSON.parse(preview.stdout).evidence,[{ref:'decision:1',file:'cache.js'}]);
+  assert.ok(!fs.existsSync(file('.contextport')));
+  assert.equal(run(...args).status,0);
+  assert.doesNotMatch(run('resume').stdout,/Evidence to recheck/);
+  edit('cache = null');
+  const out = run('switch','codex','--changes-only');
+  assert.match(out.stdout,/decision:1 changed evidence: cache.js/);
+  assert.doesNotMatch(out.stdout,/Updated: cache.js|cache = null/);
+  assert.doesNotMatch(run('resume','--no-notes').stdout,/linked notes|changed evidence/);
+  write('other.txt','force automatic save');
+  assert.match(run('watch','--once').stdout,/Saved/);
+  assert.match(run('resume').stdout,/decision:1 changed evidence/);
+  assert.doesNotMatch(run('export','--field','decision').stdout,/cache\.js|digest/);
+  write('.contextportignore','cache.js\n');
+  const hidden = run('resume');
+  assert.match(hidden.stdout,/decision:1 evidence unavailable/);
+  assert.doesNotMatch(hidden.stdout,/cache\.js/);
+  assert.equal(run(...args).status,1);
+  assert.match(run('watch','--once').stdout,/Saved/);
+  assert.doesNotMatch(fs.readFileSync(file('.contextport/checkpoint.json'),'utf8'),/cache\.js/);
+});
+
+test('invalid evidence never gets attached to unrelated notes or paths', t => {
+  const {write, run, file} = fixture(t);
+  write('main.js','visible');
+  write('.env','private');
+  for (const value of ['task=.env','task=../outside','next:2=main.js','task:1=main.js','decision:0=main.js']) {
+    assert.equal(run('save','--task','test','--evidence',value).status,1);
+  }
+  assert.ok(!fs.existsSync(file('.contextport')));
+  assert.equal(run('save','--task','test','--evidence','task=main.js').status,0);
+  write('main.js','changed');
+  assert.equal(run('watch','--once','--task','replacement').status,0);
+  assert.doesNotMatch(run('resume').stdout,/linked notes|changed evidence/);
+});

@@ -129,6 +129,21 @@ node bin/contextport.js switch codex --patch src/retry.js --max-tokens 900
 
 Both flags work on full reports, including resume and switch. They don't add source code to checkpoints. Files over 512,000 bytes, linked files and binary patches are unsupported. Git output is limited to 1 MiB per request.
 
+## Which decisions should I recheck?
+
+Link a note to a file when saving a checkpoint.
+
+```sh
+node bin/contextport.js save --decision "Keep retries in the client" --evidence decision:1=src/client.js
+node bin/contextport.js resume --changes-only
+```
+
+If the file's contents change, the handoff flags the first decision for review. The decision may still hold. If a linked path becomes hidden or disappears, you get a warning without its name. The check also runs on switch and API or MCP resume.
+
+Use `task` for the goal, or a one-based reference like `issue:2`, `decision:1`, `failed:1` or `next:3`. Repeat `--evidence` for up to 20 links. Add `--preview` to check the mapping before saving. Use exact paths to visible, single-link files up to 512,000 bytes. The checkpoint stores the path and a SHA-256 digest. Neither is included in a notes export.
+
+Manual saves only include links you specify. On the same branch, watch keeps the original digest for unchanged notes in the same position while their files remain visible. Recheck the note before saving a fresh baseline.
+
 ## What changed since the last handoff?
 
 Pick a checkpoint ID from `history`, then run `node bin/contextport.js diff ID` to compare it with the latest save. Add `--to SECOND_ID` for two specific saves or `--json` for a script.
