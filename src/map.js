@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { signatures } from './signatures.js';
 
 const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'];
 
@@ -16,10 +17,13 @@ function resolveVisible(file, specifier, visible) {
 
 // Parse text supplied by the scanner. Never resolve imports through the OS,
 // load a project's tsconfig, or execute modules in the project.
-export function buildMap(selection, changes, read) {
+export function buildMap(selection, changes, read, options = {}) {
   let ts;
   try { ts = createRequire(import.meta.url)('typescript'); }
-  catch { throw Error('--map requires TypeScript. Install typescript@5.9 next to ContextPort.'); }
+  catch { throw Error('Code maps and signatures require TypeScript. Install typescript@5.9 next to ContextPort.'); }
+  const include = options.signatures || options.symbol !== undefined;
+  if (options.symbol !== undefined && (typeof options.symbol !== 'string' ||
+      !options.symbol.trim() || options.symbol.length > 200)) throw Error('Expected a symbol name up to 200 characters.');
   const files = selection.files.filter(f => extensions.includes(path.posix.extname(f)));
   const visible = new Set(files);
   const nodes = new Map();
@@ -51,7 +55,8 @@ export function buildMap(selection, changes, read) {
           ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement) ||
           ts.isEnumDeclaration(statement)) add(statement.name);
     }
-    nodes.set(file, { file, symbols, imports, score: 0 });
+    const declarations = include ? signatures(ts,ast,file,options.symbol) : [];
+    nodes.set(file, { file, symbols, imports, declarations, score: 0 });
   }
   const focus = new Set(selection.focusFiles);
   const changed = new Set((changes ?? []).map(entry => entry.slice(3)));
@@ -72,5 +77,6 @@ export function buildMap(selection, changes, read) {
     return n.file + (n.symbols.length ? ' | ' + n.symbols.join(', ') : '') +
       (deps.length ? ' -> ' + deps.join(', ') : '');
   });
-  return { lines, skipped: omitted + Math.max(0, files.length - 400) };
+  return { lines, signatures:include ? ranked.flatMap(n=>n.declarations) : undefined,
+    skipped: omitted + Math.max(0, files.length - 400) };
 }

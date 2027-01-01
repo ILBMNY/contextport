@@ -54,6 +54,42 @@ test('code map ranks imports and omits excluded files, strings and executable bo
   assert.doesNotMatch(run('--stdout'),/Code map|Result:2/);
 });
 
+test('public signatures expose line locations and types without copying source bodies or literal values', t => {
+  const {write,run,root} = project(t);
+  write('api.ts',[
+    'const internal = "never print";',
+    'export type Key = string | number;',
+    'export function find<T>(list: T[], key: Key, limit = 999): T | null { return null; }',
+    'export interface Page { cursor?: string; read(key: Key): Promise<string[]> }',
+    'export class Client {',
+    '  private secretName = "private body";',
+    '  protected hidden() {}',
+    '  #privateField = 8;',
+    '  async fetch(key: Key, token = "private default"): Promise<Page> { throw new Error("private body"); }',
+    '}',
+    'export const search = (name: string, ...args: string[]): Page => internal;',
+    'export type Mode = "hidden literal" | "also hidden";',
+    'export const nested = ({secretName}: {secretName: string}) => secretName;'
+  ].join('\n'));
+  write('other.js','export function untouched() { return "never print"; }');
+  write('ignored.ts','export function find() {}');
+  write('.contextportignore','ignored.ts\n');
+  const out = run('--stdout','--signatures','--only','api.ts');
+  assert.match(out,/api\.ts:3 \| find<T>\(list: T\[\], key: Key, limit\?\): T \| null/);
+  assert.match(out,/Page\.read\(key: Key\): Promise<string\[\]>/);
+  assert.match(out,/Client\.fetch\(key: Key, token\?\): Promise<Page>/);
+  assert.match(out,/search\(name: string, \.\.\.args: string\[\]\): Page/);
+  assert.doesNotMatch(out,/internal|999|hidden|secretName|private|untouched|ignored\.ts|never print/);
+  run('save','--task','review');
+  const api = openProject(root);
+  const focused = api.resume({changesOnly:false,symbol:'Client.fetch'});
+  assert.match(focused,/api\.ts:9 \| Client\.fetch/);
+  assert.doesNotMatch(focused,/Page\.read|find<T>|hidden|private default/);
+  assert.throws(()=>api.resume({symbol:'fetch'}));
+  assert.match(run('resume','--symbol','missing'),/No matching public declarations/);
+  assert.ok(count(run('resume','--signatures','--max-tokens','128')) <= 128);
+});
+
 test('small reports keep the next step and blocker ahead of repeated failed attempts', () => {
   const data = {files:[],tasks:[],manifests:[],checkpoint:{at:'now',delta:[]}};
   const notes = {task:'Fix cursor',next:['Check empty page'],issue:['Page repeats'],

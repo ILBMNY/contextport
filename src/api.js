@@ -42,15 +42,19 @@ export function openProject(directory) {
       if (typeof related !== 'boolean') throw Error('Expected a boolean for related.');
       return listRecords(root, query, { limit: String(limit), redact: true, related, branch, goal, commit, asOf });
     },
-    resume({ id, maxTokens = 800, changesOnly = true, map = false, encoding, branch, goal, commit, asOf } = {}) {
+    resume({ id, maxTokens = 800, changesOnly = true, map = false, signatures = false,
+      symbol, encoding, branch, goal, commit, asOf } = {}) {
       checkRoot();
       bounded(maxTokens, 128, 4096);
       const selectedEncoding = tokenEncoding(encoding);
       if (id !== undefined && typeof id !== 'string') throw Error('Invalid checkpoint ID.');
       if (typeof changesOnly !== 'boolean') throw Error('Expected a boolean for changesOnly.');
       if (typeof map !== 'boolean' || (map && changesOnly)) throw Error('A code map needs changesOnly: false.');
+      if (typeof signatures !== 'boolean' || ((signatures || symbol !== undefined) && changesOnly)) {
+        throw Error('Signatures need changesOnly: false and a boolean signatures option.');
+      }
       const saved = select(root, {at:id, branch, goal, commit, asOf, redact:true});
-      const data = scan(root, saved.notes.task, undefined, map);
+      const data = scan(root, saved.notes.task, undefined, map, {signatures,symbol});
       data.checkpoint = compare(root, data.files, saved);
       data.warning = freshness(root, saved, data.branch);
       data.changesOnly = changesOnly;

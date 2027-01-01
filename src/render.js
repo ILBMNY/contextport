@@ -61,6 +61,10 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
       code(item.name) + '\n\n' + list(item.lines, 41)).join('\n\n'));
   }
   section('Task matches', list(data.related));
+  if (data.signatures) {
+    const summary = list(data.signatures.lines,20) || 'No matching public declarations.';
+    section('Export signatures', summary + (data.signatures.skipped ? '\n\nSkipped ' + data.signatures.skipped + ' files.' : ''));
+  }
   if (data.map) {
     const summary = list(data.map.lines, 20) || 'No matching exports or local imports.';
     section('Code map', summary + (data.map.skipped ? '\n\nSkipped ' + data.map.skipped + ' files.' : ''));

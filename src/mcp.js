@@ -50,6 +50,8 @@ export async function serve(directory) {
     maxTokens: z.number().int().min(128).max(4096).optional(),
     encoding: z.enum(['o200k_base','cl100k_base']).optional(),
     changesOnly: z.boolean().optional(),
+    signatures: z.boolean().optional().describe('Show public JS/TS signatures. Requires changesOnly=false and TypeScript.'),
+    symbol: z.string().min(1).max(200).optional().describe('Find a named export or Class.member. Requires changesOnly=false.'),
     map: z.boolean().optional().describe('Include JS/TS exports and imports. Requires changesOnly=false and TypeScript.')
   }, args => project.resume(args));
   await server.connect(new StdioServerTransport());

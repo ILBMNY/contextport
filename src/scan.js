@@ -74,7 +74,11 @@ export function scan(root, task, focus, withMap = false, options = {}) {
         !rules.ignores(rel) && !filters.some(f => f.local.ignores(rel.slice(f.prefix.length)));
     });
   }
-  if (withMap) selection.map = buildMap(selection, changes, rel => read(path.join(root, rel)));
+  if (withMap || options.signatures || options.symbol !== undefined) {
+    const map = buildMap(selection, changes, rel => read(path.join(root, rel)), options);
+    if (withMap) selection.map = map;
+    if (map.signatures) selection.signatures = {lines:map.signatures, skipped:map.skipped};
+  }
   for (const rel of selection.files) {
     const name = path.basename(rel);
     const file = path.join(root, rel);
