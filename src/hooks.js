@@ -29,7 +29,17 @@ function inspect(root) {
   if (config.status === 0) return {state:'custom hooks path'};
   if (config.status !== 1) return {state:'Git configuration unavailable'};
   const actual = spawnSync('git',['rev-parse','--absolute-git-dir'],{cwd:root,encoding:'utf8',timeout:5000});
-  if (actual.status !== 0 || path.relative(git, actual.stdout.trimEnd())) {
+  // Git for Windows can report an 8.3 alias for a directory that Node
+  // resolved to a long name. Check the directory object, not its spelling.
+  const reported = actual.stdout?.replace(/\r?\n$/, '');
+  if (actual.status !== 0 || !reported || !path.isAbsolute(reported)) {
+    return {state:'unexpected Git directory'};
+  }
+  const expected = fs.lstatSync(git,{bigint:true});
+  const resolved = fs.statSync(reported,{bigint:true,throwIfNoEntry:false});
+  if (!resolved?.isDirectory() || !expected.isDirectory() ||
+      resolved.dev !== expected.dev || resolved.ino !== expected.ino ||
+      (expected.ino === 0n && path.relative(fs.realpathSync.native(git),fs.realpathSync.native(reported)))) {
     return {state:'unexpected Git directory'};
   }
   const dir = path.join(git,'hooks');

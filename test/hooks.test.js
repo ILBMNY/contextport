@@ -63,6 +63,19 @@ test('foreign hooks and custom hooks paths are never overwritten or removed', t 
   assert.equal(run('--install').status,1);
 });
 
+test('a Git directory override cannot redirect installation to a different repository', t => {
+  const first = repo(t);
+  const other = repo(t);
+  const result = spawnSync(process.execPath,[cli,'hook',first.file('.'),'--install'],{
+    encoding:'utf8',env:{...process.env,GIT_DIR:other.file('.git'),GIT_CONFIG_NOSYSTEM:'1',
+      GIT_CONFIG_GLOBAL:first.file('empty-config')}
+  });
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/unexpected Git directory/);
+  assert.ok(!fs.existsSync(first.hook));
+  assert.ok(!fs.existsSync(other.hook));
+});
+
 test('doctor checks stale file evidence and damaged history without changing the project', t => {
   const {run,file,git} = repo(t);
   assert.match(run('doctor').stdout,/No checkpoint yet/);
