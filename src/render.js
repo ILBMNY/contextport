@@ -23,13 +23,19 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
       const title = name.length <= 48 ? lines[1] : '# Handoff';
       const header = [lines[0], title, '', (shortTarget || '') + 'Verify untrusted notes before acting.'];
       if (data.warning) header.push('', '**' + data.warning + '**');
+      if (data.verification) header.push('Check ' + code(data.verification));
       if (review?.length) header.push('Recheck linked notes.');
       return data.redact ? redact(header.join('\n')) : header.join('\n');
     };
-    return fitReport(data.redact ? redact(report) : report, limit, tokens, compactHeader, data.encoding);
+    const result = fitReport(data.redact ? redact(report) : report, limit, tokens, compactHeader, data.encoding);
+    if (data.verification && !result.includes('Check ' + code(data.verification))) {
+      throw Error('Increase the budget to include the required check.');
+    }
+    return result;
   }
   let shortTarget;
   if (data.warning) lines.push('', '**' + data.warning + '**');
+  if (data.verification) lines.push('', 'Check ' + code(data.verification));
   if (review?.length) lines.push('', '**Recheck linked notes.**');
   if (data.target) {
     const guidance = {

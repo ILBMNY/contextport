@@ -83,6 +83,20 @@ node bin/contextport.js switch codex ../my-app --max-tokens 800
 
 The [checkpoint format](docs/checkpoints.md) explains privacy and change detection. The [ContextPort skill](skills/contextport/SKILL.md) shows agents how to save and verify a handoff.
 
+## Did the tests run on this checkout?
+
+After saving, run a check you trust. For a Node project that uses the built-in test runner, try this from its root.
+
+```sh
+contextport verify --label unit -- node --test
+contextport verify --json
+contextport switch codex --require-pass unit --redact
+```
+
+The last command prints a handoff only if the most recent check was labelled `unit`, exited successfully and still matches the latest checkpoint and visible files. Change a file or save a new checkpoint and you'll need to run the check again. The same option works on `resume`. In JavaScript and MCP, pass `requirePass: "unit"` to resume. Neither interface launches tests.
+
+Only run trusted commands in a trusted project. Everything after `--` goes straight to the executable, without a shell. Output goes to your terminal. ContextPort keeps a [local result](docs/checkpoints.md#local-check-results) without the arguments or output. Pick a non-sensitive label. A zero exit code doesn't tell you which tests ran, or if any ran at all. Check the output.
+
 ## Check what you're saving
 
 Run `save --preview` to see masked notes and a file count without writing anything. To mask common credentials in the new checkpoint itself, use `save --mask-notes` or `watch --mask-notes`. The preview's `maskOnSave` tells you whether the same command without `--preview` will mask the stored notes. File names and Git metadata remain intact. This doesn't clean up older checkpoints or change your editable notes.

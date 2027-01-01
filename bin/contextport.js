@@ -17,6 +17,7 @@ import { select, timeline, formatTimeline } from '../src/navigation.js';
 import { inputPaths } from '../src/scope.js';
 import { receipt } from '../src/receipt.js';
 import { hook, diagnose } from '../src/hooks.js';
+import { requirePass, runCheck, verification } from '../src/verification.js';
 
 const help = `Usage: contextport [directory] [options]
 
@@ -42,6 +43,8 @@ const help = `Usage: contextport [directory] [options]
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
   hook [directory]           Inspect Git post-commit integration (--install or --remove)
   doctor [directory]         Check local notes, history, Git hook and freshness (--json)
+  verify [directory]         Check the last result (--json) or run --label NAME -- COMMAND
+  --require-pass NAME        Require a matching current pass for resume or switch
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
   timeline ID [directory]    Masked nearby saves on the same branch (--radius N, --same-goal, --json)
   --goal TEXT                Match the saved task exactly
@@ -87,7 +90,10 @@ const help = `Usage: contextport [directory] [options]
 
 try {
   const many = { type: 'string', multiple: true };
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+  const args = process.argv.slice(2);
+  const separator = args[0] === 'verify' ? args.indexOf('--') : -1;
+  const check = separator < 0 ? undefined : args.splice(separator).slice(1);
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
     field: many, doc: many, apply: { type: 'string' },
@@ -101,6 +107,7 @@ try {
     evidence: many,
     files: {type:'boolean'}, because: {type:'string'},
     install: {type:'boolean'}, remove: {type:'boolean'},
+    label: {type:'string'}, 'require-pass': {type:'string'},
     goal: {type:'string'}, commit: {type:'string'}, 'as-of': {type:'string'},
     radius: {type:'string'}, 'same-goal': {type:'boolean'},
     related: { type: 'boolean' }, map: { type: 'boolean' },
@@ -120,7 +127,7 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention','timeline','hook','doctor','revise'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention','timeline','hook','doctor','revise','verify'];
     const command = commands.includes(positionals[0]) && positionals.shift();
     const input = ['import','diff','timeline','revise'].includes(command) && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
@@ -135,11 +142,12 @@ try {
     const listing = [...filters,'limit','json','redact','near'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at',...filters,'redact','map'];
     output.push('doc','encoding','patch','git-changes','source','only','paths-from-stdin','tree','receipt');
-    output.push('rules-for','rule-text','omit-rule','signatures','symbol','near');
+    output.push('rules-for','rule-text','omit-rule','signatures','symbol','near','require-pass');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json','files'],
       revise: ['decision','because','preview'],
       timeline: ['radius','same-goal','json'],
       hook: ['install','remove'], doctor: ['json'],
+      verify: ['label','json'],
       retention: ['keep','restore','apply'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview','evidence'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
@@ -169,7 +177,7 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence','install','remove','because','files']) {
+      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence','install','remove','because','files','label','require-pass']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -183,7 +191,20 @@ try {
     }
     if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'hook') {
+    if (command === 'verify') {
+      if (check !== undefined) {
+        if (values.json) throw Error('Use --json only when reading the most recent result.');
+        const outcome = runCheck(root,values.label,check);
+        console.error('ContextPort check: ' + outcome);
+        if (outcome !== 'passed') process.exitCode = 1;
+      } else {
+        if (values.label !== undefined) throw Error('Supply an explicit command after --.');
+        const result = verification(root);
+        console.log(values.json ? JSON.stringify(result,null,2) :
+          [result.status,result.label,result.id,result.at].filter(Boolean).join('  '));
+        if (result.status !== 'passed') process.exitCode = 1;
+      }
+    } else if (command === 'hook') {
       console.log(hook(root,values));
     } else if (command === 'doctor') {
       const check = diagnose(root);
@@ -243,6 +264,7 @@ try {
       if (values.doc) data.docs = excerpts(root, data.files, values.doc);
       if (values.source) data.sources = excerpts(root, data.files, values.source, true);
       if (saved) {
+        if (values['require-pass'] !== undefined) data.verification = requirePass(root,values['require-pass'],saved.id);
         data.checkpoint = compare(root, data.files, saved, !values['no-notes']);
         data.warning = freshness(root, saved, data.branch);
         data.target = target;

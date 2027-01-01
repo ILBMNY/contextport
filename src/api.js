@@ -7,6 +7,7 @@ import { scan } from './scan.js';
 import { render } from './render.js';
 import { diffNotes } from './diff.js';
 import { tokenEncoding } from './budget.js';
+import { requirePass as checkPass } from './verification.js';
 
 function bounded(value, min, max) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -43,7 +44,7 @@ export function openProject(directory) {
       return listRecords(root, query, { limit: String(limit), redact: true, related, branch, goal, commit, asOf, near });
     },
     resume({ id, maxTokens = 800, changesOnly = true, map = false, signatures = false,
-      symbol, encoding, branch, goal, commit, asOf, near } = {}) {
+      symbol, encoding, branch, goal, commit, asOf, near, requirePass } = {}) {
       checkRoot();
       bounded(maxTokens, 128, 4096);
       const selectedEncoding = tokenEncoding(encoding);
@@ -56,6 +57,7 @@ export function openProject(directory) {
       }
       const saved = select(root, {at:id, branch, goal, commit, asOf, redact:true});
       const data = scan(root, saved.notes.task, undefined, map, {signatures,symbol,near});
+      if (requirePass !== undefined) data.verification = checkPass(root, requirePass, saved.id);
       data.checkpoint = compare(root, data.files, saved);
       data.warning = freshness(root, saved, data.branch);
       data.changesOnly = changesOnly;

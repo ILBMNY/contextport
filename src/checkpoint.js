@@ -97,7 +97,7 @@ export function revision(root) {
 }
 
 export function checkUntracked(root) {
-  const tracked = spawnSync('git', ['ls-files', '-z', '--', '.contextport/checkpoint.json', '.contextport/history', '.contextport/retired'],
+  const tracked = spawnSync('git', ['ls-files', '-z', '--', '.contextport/checkpoint.json', '.contextport/history', '.contextport/retired', '.contextport/verification.json'],
     { cwd: root, encoding: 'utf8', timeout: 5000 });
   if (tracked.stdout || (tracked.status !== 0 && fs.existsSync(path.join(root, '.git')))) {
     throw Error('Cannot safely save. Verify that Git is available and the checkpoint is untracked.');
@@ -174,7 +174,7 @@ export function save(root, files, notes, branch, automatic = false, evidence, re
   });
 }
 
-function atomicWrite(file, content) {
+export function atomicWrite(file, content) {
   const tmp = file + '.' + randomUUID() + '.tmp';
   fs.writeFileSync(tmp, content, { flag: 'wx', mode: 0o600 });
   try { fs.renameSync(tmp, file); }

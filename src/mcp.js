@@ -50,6 +50,7 @@ export async function serve(directory) {
     ...filters,
     id: id.optional(),
     maxTokens: z.number().int().min(128).max(4096).optional(),
+    requirePass: z.string().min(1).max(60).optional().describe('Require a current successful local check with this label. Reads visible files. Never runs a command.'),
     encoding: z.enum(['o200k_base','cl100k_base']).optional(),
     changesOnly: z.boolean().optional(),
     signatures: z.boolean().optional().describe('Show public JS/TS signatures. Requires changesOnly=false and TypeScript.'),
