@@ -19,6 +19,10 @@ Use `node CLI history PROJECT --json --limit 5 --redact` to identify relevant sa
 
 Start `watch` only for a requested continuous capture. Explain that it stores local file metadata and notes until stopped. Use `watch PROJECT --once` for a single automatic check. Never leave a watcher running implicitly.
 
+## Revisit a decision
+
+When comparing two saves, use `diff OLD_ID PROJECT --to NEW_ID --files` if supported and file names are appropriate to disclose. Check the stated reason for a replacement. An omission alone does not prove a change of mind. For a user-requested revision, verify the latest ID and one-based decision position, then use `revise ID:1 PROJECT --decision "..." --because "..." --preview`. Save only the authorized change. If the ID is stale, review the newer checkpoint first. Never invent a justification or silently overwrite editable notes.
+
 ## Follow a failed attempt
 
 With a recent CLI, use `timeline ID PROJECT --same-goal --radius 2` or the connected project's `contextport_timeline` to inspect the surrounding saves. Offset zero marks the match. Use `--branch`, `--goal`, `--commit` or `--as-of` for a narrower search. Dates use UTC. Explain that a historical resume uses today's files and never switches the checkout. If a note has changed evidence, inspect the file and relevant test before relying on the claim. Link user-selected evidence when saving with `--evidence decision:1=src/file.js` if supported.

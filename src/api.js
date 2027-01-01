@@ -27,9 +27,9 @@ export function openProject(directory) {
         fs.realpathSync(root) !== root) throw Error('Project directory changed. Reopen the project.');
   }
   return Object.freeze({
-    diff({ from, to } = {}) {
+    diff({ from, to, files } = {}) {
       checkRoot();
-      return diffNotes(root, from, to);
+      return diffNotes(root, from, to, files);
     },
     timeline(options = {}) {
       checkRoot();

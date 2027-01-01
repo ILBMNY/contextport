@@ -24,6 +24,7 @@ export function listRecords(root, query, flags) {
     const display = value => flags.redact ? redact(clean(value)) : clean(value);
     const title = display(notes.task).toLowerCase();
     const fields = Object.values(notes).flat().map(display);
+    for (const revision of item.revisions ?? []) fields.push(display(revision.reason));
     const row = { id, savedAt: new Date(savedAt).toISOString(), branch: display(branch), commit,
       task: display(notes.task) };
     if (flags.related && terms.length) {

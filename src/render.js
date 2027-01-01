@@ -50,6 +50,8 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
   }
   section('Focus files', list(data.focusFiles, 12));
   section('Decisions', list(notes.decision));
+  section('Decision changes', list(data.checkpoint?.revisions?.map(({slot,from,reason}) =>
+    'Decision ' + slot + ' replaces ' + from + ':' + slot + ' because ' + reason)));
   section('Known issues', list(notes.issue));
   if (!data.checkpoint) section('Next steps', list(notes.next));
   if (data.changesOnly) return finish();
