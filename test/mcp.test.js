@@ -92,6 +92,9 @@ test('real MCP client lists, searches and resumes without writing', {timeout:300
     assert.match(hit.content[0].text,/main\.js:1 \| paginate\(\)/);
     assert.doesNotMatch(hit.content[0].text,/hiddenBody/);
     assert.equal((await call('contextport_resume',{symbol:'paginate'})).isError,true);
+    const graph = await call('contextport_resume',{changesOnly:false,near:'main.js'});
+    assert.match(graph.content[0].text,/Connected files near/);
+    assert.equal((await call('contextport_search',{near:'../main.js'})).isError,true);
     const result = await call('contextport_resume',{id:entry.id,maxTokens:128});
     const output = result.content[0].text;
     assert.match(output,/Pagination/);

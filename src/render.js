@@ -63,6 +63,12 @@ export function render(name, data, notes, limit = Infinity, tokens = Infinity) {
       code(item.name) + '\n\n' + list(item.lines, 41)).join('\n\n'));
   }
   section('Task matches', list(data.related));
+  if (data.graph) {
+    const graph = data.graph;
+    section('Connected files near ' + code(graph.start),
+      (list(graph.lines,20) || 'No linked files in the scan.') +
+      (graph.skipped ? '\n\nSkipped ' + graph.skipped + ' files.' : ''));
+  }
   if (data.signatures) {
     const summary = list(data.signatures.lines,20) || 'No matching public declarations.';
     section('Export signatures', summary + (data.signatures.skipped ? '\n\nSkipped ' + data.signatures.skipped + ' files.' : ''));

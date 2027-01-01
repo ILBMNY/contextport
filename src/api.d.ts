@@ -7,6 +7,7 @@ export interface CheckpointSummary {
   match?: string;
   reason?: 'keyword' | 'related';
   matchedTerms?: string[];
+  distance?: number;
 }
 
 export interface CheckpointDiff {
@@ -25,6 +26,7 @@ export interface CheckpointDiff {
 }
 
 export interface HistoryFilters {
+  near?: string;
   branch?: string;
   goal?: string;
   commit?: string;

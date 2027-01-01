@@ -74,9 +74,10 @@ export function scan(root, task, focus, withMap = false, options = {}) {
         !rules.ignores(rel) && !filters.some(f => f.local.ignores(rel.slice(f.prefix.length)));
     });
   }
-  if (withMap || options.signatures || options.symbol !== undefined) {
+  if (withMap || options.signatures || options.symbol !== undefined || options.near !== undefined) {
     const map = buildMap(selection, changes, rel => read(path.join(root, rel)), options);
     if (withMap) selection.map = map;
+    if (map.graph) selection.graph = {...map.graph,skipped:map.skipped};
     if (map.signatures) selection.signatures = {lines:map.signatures, skipped:map.skipped};
   }
   for (const rel of selection.files) {

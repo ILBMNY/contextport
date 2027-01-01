@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { signatures } from './signatures.js';
+import { importUses, neighbors } from './neighbors.js';
 
 const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'];
 
@@ -26,6 +27,12 @@ export function buildMap(selection, changes, read, options = {}) {
       !options.symbol.trim() || options.symbol.length > 200)) throw Error('Expected a symbol name up to 200 characters.');
   const files = selection.files.filter(f => extensions.includes(path.posix.extname(f)));
   const visible = new Set(files);
+  const nearby = options.near !== undefined;
+  if (nearby) {
+    if (!visible.has(options.near)) throw Error('Use --near with a visible JS or TS file.');
+    files.splice(files.indexOf(options.near),1);
+    files.unshift(options.near);
+  }
   const nodes = new Map();
   let remaining = 8 * 1024 * 1024;
   let omitted = 0;
@@ -33,7 +40,8 @@ export function buildMap(selection, changes, read, options = {}) {
     const text = read(file);
     if (!text || Buffer.byteLength(text) > remaining) { omitted++; continue; }
     remaining -= Buffer.byteLength(text);
-    const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false);
+    const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, nearby);
+    const bindings = new Map();
     const symbols = [], imports = new Set();
     const add = name => {
       if (name && ts.isIdentifier(name) && symbols.length < 8) {
@@ -45,7 +53,16 @@ export function buildMap(selection, changes, read, options = {}) {
         const spec = statement.moduleSpecifier;
         if (spec && ts.isStringLiteral(spec)) {
           const dep = resolveVisible(file, spec.text, visible);
-          if (dep && dep !== file) imports.add(dep);
+          if (dep && dep !== file) {
+            imports.add(dep);
+            const clause = statement.importClause;
+            if (nearby && clause) {
+              if (clause.name) bindings.set(clause.name,dep);
+              const names = clause.namedBindings;
+              if (names && ts.isNamespaceImport(names)) bindings.set(names.name,dep);
+              else if (names) for (const element of names.elements) bindings.set(element.name,dep);
+            }
+          }
         }
       }
       if (!statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
@@ -56,8 +73,10 @@ export function buildMap(selection, changes, read, options = {}) {
           ts.isEnumDeclaration(statement)) add(statement.name);
     }
     const declarations = include ? signatures(ts,ast,file,options.symbol) : [];
-    nodes.set(file, { file, symbols, imports, declarations, score: 0 });
+    const uses = nearby ? importUses(ts,ast,bindings) : undefined;
+    nodes.set(file, { file, symbols, imports, declarations, uses, score: 0 });
   }
+  const graph = nearby ? neighbors(nodes, options.near) : undefined;
   const focus = new Set(selection.focusFiles);
   const changed = new Set((changes ?? []).map(entry => entry.slice(3)));
   const related = new Set(selection.related);
@@ -70,13 +89,14 @@ export function buildMap(selection, changes, read, options = {}) {
       if (focus.has(dep)) node.score += 10;
     }
   }
+  const distance = file => graph?.distances.get(file) ?? 4;
   const ranked = [...nodes.values()].sort((a,b) =>
-    Number(focus.has(b.file)) - Number(focus.has(a.file)) || b.score - a.score);
+    distance(a.file)-distance(b.file) || Number(focus.has(b.file)) - Number(focus.has(a.file)) || b.score - a.score);
   const lines = ranked.filter(n => n.symbols.length || n.imports.size).map(n => {
     const deps = [...n.imports].slice(0,4);
     return n.file + (n.symbols.length ? ' | ' + n.symbols.join(', ') : '') +
       (deps.length ? ' -> ' + deps.join(', ') : '');
   });
-  return { lines, signatures:include ? ranked.flatMap(n=>n.declarations) : undefined,
+  return { lines, graph, signatures:include ? ranked.flatMap(n=>n.declarations) : undefined,
     skipped: omitted + Math.max(0, files.length - 400) };
 }

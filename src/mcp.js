@@ -24,6 +24,7 @@ export async function serve(directory) {
   }
 
   const filters = {
+    near: z.string().min(1).max(512).optional().describe('Visible project-relative JS/TS file for graph ranking. Resume requires changesOnly=false.'),
     branch: z.string().min(1).max(255).optional(),
     goal: z.string().min(1).max(200).optional(),
     commit: z.string().regex(/^[a-f0-9]{7,64}$/i).optional(),
