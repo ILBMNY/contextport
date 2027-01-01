@@ -41,6 +41,10 @@ When diagnosing missing or stale saves, run `doctor PROJECT --json` if available
 
 When a save fails because history is full, explain the 100 archive limit. If supported, offer a read-only preview with `retention PROJECT --keep 80`. Show the IDs, timestamps and scope across branches. Retired checkpoints stay on disk in plaintext. Use `retention PROJECT` to list retired IDs and `retention PROJECT --restore ID` for a restore preview. Only apply an exact preview after explicit approval. If it changes, preview again. Never delete records to make room.
 
+## Look up an exported symbol
+
+When supported, use `--symbol Class.method --stdout --redact` for a named JS or TS declaration, or `--signatures` for a short public API overview. Narrow the scan with `--only` or prioritize a file with `--focus`. Verify the actual implementation and tests before making a change. Missing or shortened signatures do not prove that no definition exists.
+
 ## Limit report scope
 
 Use `--only` for each requested file or folder when a handoff should exclude other paths. `--focus` only changes ranking. Check notes and Git metadata separately for private details. Use `--source "src/file.js#L4-L9"` only for requested source lines. Use `--receipt` instead of `--stats` to check how many excerpt lines survived trimming. Report missing or clipped lines before relying on them. Never broaden a failed selection without permission.

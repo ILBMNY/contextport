@@ -45,6 +45,8 @@ export interface ContextPortProject {
     maxTokens?: number;
     changesOnly?: boolean;
     map?: boolean;
+    signatures?: boolean;
+    symbol?: string;
     encoding?: 'o200k_base' | 'cl100k_base';
   }): string;
 }

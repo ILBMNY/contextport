@@ -53,6 +53,8 @@ const help = `Usage: contextport [directory] [options]
   search QUERY [directory]   Search notes, branches and commits using history options
   --related         Rank keywords and include notes with shared vocabulary
   --map             Show a JavaScript/TypeScript symbol and dependency map
+  --signatures      Show public JS/TS declarations without bodies or defaults
+  --symbol NAME     Find one export or member, e.g. Client.fetch
   --at ID                    Resume or switch from a checkpoint ID
   --branch NAME              Filter history or resume the latest save on a branch
   resume [directory]         Print the saved notes and refreshed project report
@@ -97,6 +99,7 @@ try {
     goal: {type:'string'}, commit: {type:'string'}, 'as-of': {type:'string'},
     radius: {type:'string'}, 'same-goal': {type:'boolean'},
     related: { type: 'boolean' }, map: { type: 'boolean' },
+    signatures: {type:'boolean'}, symbol: {type:'string'},
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
     at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
     interval: { type: 'string' }, once: { type: 'boolean' }, json: { type: 'boolean' }, redact: { type: 'boolean' },
@@ -126,7 +129,7 @@ try {
     const listing = [...filters,'limit','json','redact'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at',...filters,'redact','map'];
     output.push('doc','encoding','patch','git-changes','source','only','paths-from-stdin','tree','receipt');
-    output.push('rules-for','rule-text','omit-rule');
+    output.push('rules-for','rule-text','omit-rule','signatures','symbol');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       timeline: ['radius','same-goal','json'],
       hook: ['install','remove'], doctor: ['json'],
@@ -134,6 +137,9 @@ try {
       mcp: [], dashboard: [], save: [...noteFlags,'preview','evidence'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
+    if ((values.signatures || values.symbol !== undefined) && (values.demo || values['changes-only'])) {
+      throw Error('Signatures require a full project scan.');
+    }
     if (values.doc && (values.demo || values['changes-only'])) throw Error('--doc requires a full project scan.');
     if ((values.source || values.tree) && (values.demo || values['changes-only'])) {
       throw Error('--source and --tree require a full project scan.');

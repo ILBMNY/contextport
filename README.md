@@ -331,6 +331,17 @@ Related search ranks individual keywords using BM25. It then looks for notes tha
 
 The optional code map uses the TypeScript parser to show named exports with line numbers and links between local ES modules. Focused files, changed files, task matches and their dependencies influence ranking. Only visible relative imports and re-exports are linked. Package aliases, dynamic imports and CommonJS calls are outside this first version. No project code is executed. Symbol names can be sensitive. Review the output before sharing.
 
+To inspect a function without sending its implementation, try these from a checkout with TypeScript installed.
+
+```sh
+node bin/contextport.js --signatures --only src --stdout
+node bin/contextport.js --symbol Client.fetch --stdout
+```
+
+The first command lists named exports and public class and interface members. The second finds an exact name, optionally qualified by the class or interface. Each line includes the path and declaration line number. Parameter names and common explicit types are visible. Bodies, comments, private members, literal values and default expressions stay out of the signature. An ellipsis marks simplified syntax. Inferred types and re-export aliases aren't resolved.
+
+In the API or MCP, request `changesOnly: false` with `signatures: true` or `symbol: "Client.fetch"`. Like the code map, this is a bounded preview. Each file contributes at most 20 matches, the report shows up to 20 in total, and lines are capped at 200 characters.
+
 The map considers up to 400 JS/TS files, 8 MiB of text total and 512,000 bytes per file. It lists up to 20 rows, eight names and four dependencies per row. For a packaged installation add `typescript@5.9` alongside ContextPort. For JavaScript and MCP, pass `related: true` to search or `changesOnly: false, map: true` to resume.
 
 When a handoff exceeds its budget the formatter tries to keep one complete line each for the goal, next step, issue, failed attempt, focus and decision before spending room on longer lists. Review the trimming notice. A single long entry can still be left out.
