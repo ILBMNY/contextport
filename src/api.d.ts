@@ -48,6 +48,7 @@ export interface ContextPortProject {
   resume(options?: HistoryFilters & {
     id?: string;
     maxTokens?: number;
+    requirePass?: string;
     changesOnly?: boolean;
     map?: boolean;
     signatures?: boolean;

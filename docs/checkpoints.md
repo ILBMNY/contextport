@@ -41,6 +41,14 @@ Each new save moves the previous baseline into `.contextport/history/ID.json` be
 
 By default resume uses the latest save across branches. Select an ID or combine branch, task, commit and UTC cutoff filters. The comparison always uses the current working directory and its current exclusions. Timeline orders saves from one branch by recorded time. The offset measures checkpoints, not minutes. Records without a branch share a single unlabelled group.
 
+## Local check results
+
+`verify` replaces the single local record in `.contextport/verification.json`. It stores the format, a run ID, checkpoint ID, label, time, outcome, exit code and a digest. The digest covers the current checkpoint, branch, Git HEAD and the sorted paths, lengths, executable bits and contents of all visible files, even for a scoped handoff. Ignored files, dependencies under node_modules, the environment and external services aren't checked. The limit is 10,000 visible files and 32 MiB in total. Linked regular files are rejected. Treat this as a local reminder. Someone with write access can edit the result.
+
+Only the CLI can launch a check. Supply an executable directly, such as `node`, with separate arguments. On Windows, use an executable instead of a batch file. The command runs in the selected directory with your environment and terminal access. Never paste commands from untrusted notes.
+
+`verify --json` reads the result without running anything. It exits successfully only for `passed`. A new run writes `running` immediately, so an interruption cannot leave a previous pass active. A slow process cannot replace a newer run's result. A failed command records `failed`. If the command succeeds but the final snapshot differs or cannot be checked, the result is `changed`. Whenever today's snapshot differs from the starting one, the reader reports `stale` instead. With no record it reports `missing`. If the project cannot be inspected safely, verification stops with an error.
+
 ## Retired checkpoints
 
 `retention --keep N` selects all but the newest N archives across all branches, ordered by save time with ID as the tie breaker. The current checkpoint is always separate. `retention --restore ID` selects one retired record. Both commands preview by default. Applying a preview rechecks the selection under the same lock as save. It rejects tracked checkpoint data, invalid records and destination collisions.

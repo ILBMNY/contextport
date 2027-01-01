@@ -70,6 +70,11 @@ test('real MCP client lists, searches and resumes without writing', {timeout:300
     assert.deepEqual(tools.map(tool=>tool.name).sort(),['contextport_diff','contextport_resume','contextport_search','contextport_timeline']);
     assert.ok(tools.every(tool=>tool.annotations.readOnlyHint));
     const call = (name,args) => client.callTool({name,arguments:args});
+    assert.equal((await call('contextport_resume',{requirePass:'unit'})).isError,true);
+    assert.equal((await call('contextport_resume',{command:'node --test'})).isError,true);
+    execFileSync(process.execPath,[cli,'verify',dir,'--label','unit','--',process.execPath,'--version'],{stdio:'pipe'});
+    const verified = await call('contextport_resume',{requirePass:'unit'});
+    assert.match(verified.content[0].text,/unit exited 0/);
     const search = await call('contextport_search',{query:'pagination'});
     const [entry] = JSON.parse(search.content[0].text);
     const timeline = await call('contextport_timeline',{id:entry.id,radius:1});
