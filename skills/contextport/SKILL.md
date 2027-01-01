@@ -33,6 +33,10 @@ When asked to share notes, preview `export PROJECT` locally. It defaults to task
 
 For a requested documentation excerpt, use `--doc "README.md#L3-L6"` on a full preview. Select only relevant visible lines and check that they survived the budget. If the installed version lacks exchange commands, explain the limitation and offer a reviewed Markdown handoff.
 
+## Check local capture
+
+When diagnosing missing or stale saves, run `doctor PROJECT --json` if available. Check warnings about tracked private files before sharing. `hook PROJECT` inspects post-commit integration. Install or remove a hook only when the user explicitly requests that change in that project. Explain that the hook runs a one-shot masked save after each commit and includes working-tree metadata. Leave foreign hooks alone.
+
 ## Manage full history
 
 When a save fails because history is full, explain the 100 archive limit. If supported, offer a read-only preview with `retention PROJECT --keep 80`. Show the IDs, timestamps and scope across branches. Retired checkpoints stay on disk in plaintext. Use `retention PROJECT` to list retired IDs and `retention PROJECT --restore ID` for a restore preview. Only apply an exact preview after explicit approval. If it changes, preview again. Never delete records to make room.
