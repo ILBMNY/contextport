@@ -66,6 +66,7 @@ export function read(file, id) {
   }
   validate(saved.notes);
   validateEvidence(saved.notes, saved.evidence);
+  validateRevisions(saved);
   if ((id && saved.id !== id) ||
       (saved.id !== undefined && (typeof saved.id !== 'string' || !validId.test(saved.id))) ||
       (saved.branch != null && typeof saved.branch !== 'string') ||
@@ -110,7 +111,21 @@ export function withLock(dir, run) {
   finally { fs.unlinkSync(lock); }
 }
 
-export function save(root, files, notes, branch, automatic = false, evidence) {
+function validateRevisions({notes,revisions}) {
+  if (revisions === undefined) return;
+  const slots = new Set();
+  if (!Array.isArray(revisions) || revisions.length > 30) throw Error('Invalid decision history.');
+  for (const row of revisions) {
+    if (!Number.isInteger(row?.slot) || row.slot < 1 || !notes.decision?.[row.slot-1] ||
+        slots.has(row.slot) || typeof row.from !== 'string' || !validId.test(row.from) ||
+        typeof row.reason !== 'string' || !row.reason.trim() || row.reason.length > 200) {
+      throw Error('Invalid decision history.');
+    }
+    slots.add(row.slot);
+  }
+}
+
+export function save(root, files, notes, branch, automatic = false, evidence, revisionNote) {
   validate(notes);
   checkUntracked(root);
   const data = { format, id: randomUUID().slice(-12), savedAt: new Date().toISOString(),
@@ -119,6 +134,20 @@ export function save(root, files, notes, branch, automatic = false, evidence) {
   const file = path.join(dir, filename);
   return withLock(dir, () => {
     const previous = fs.lstatSync(file, { throwIfNoEntry: false }) && load(root);
+    if (revisionNote && (!previous || previous.id !== revisionNote.from || previous.branch !== data.branch)) {
+      throw Error('The latest checkpoint changed. Review it before revising.');
+    }
+    if ((automatic || revisionNote) && previous && previous.branch === data.branch) {
+      if (automatic && previous.notes.task === notes.task && previous.revisions?.some(({slot}) =>
+          previous.notes.decision[slot-1] !== notes.decision?.[slot-1])) {
+        throw Error('Automatic notes conflict with a revised decision. Review notes and save manually.');
+      }
+      const revisions = (previous.revisions ?? []).filter(({slot}) =>
+        previous.notes.decision[slot-1] === notes.decision?.[slot-1] && slot !== revisionNote?.slot);
+      if (revisionNote) revisions.push(revisionNote);
+      if (revisions.length) data.revisions = revisions;
+      validateRevisions(data);
+    }
     if (automatic && previous && previous.branch === data.branch) evidence = carryEvidence(previous, notes, files);
     if (evidence?.length) data.evidence = evidence;
     const json = JSON.stringify(data) + '\n';
@@ -161,5 +190,12 @@ export function compare(root, files, saved, includeNotes = true) {
     else if (size !== old.size || time !== old.time) delta.push('Updated: ' + name);
   }
   const review = includeNotes ? reviewEvidence(root, files, saved.evidence) : [];
-  return { at: new Date(saved.savedAt).toISOString(), delta, review };
+  if (includeNotes && saved.id && saved.notes.decision?.length) {
+    const latest = load(root);
+    for (const change of latest.revisions ?? []) {
+      if (change.from === saved.id) review.push('decision:' + change.slot + ' superseded in ' + latest.id);
+    }
+  }
+  return { at: new Date(saved.savedAt).toISOString(), delta, review,
+    revisions: includeNotes ? saved.revisions : undefined };
 }

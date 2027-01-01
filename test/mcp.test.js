@@ -80,6 +80,8 @@ test('real MCP client lists, searches and resumes without writing', {timeout:300
     assert.deepEqual(JSON.parse(beforeStart.content[0].text),[]);
     const diff = await call('contextport_diff',{from:entry.id});
     assert.deepEqual(JSON.parse(diff.content[0].text).changes,[]);
+    const files = await call('contextport_diff',{from:entry.id,files:true});
+    assert.deepEqual(JSON.parse(files.content[0].text).files,[]);
     assert.equal((await call('contextport_diff',{from:entry.id, directory:'..'})).isError,true);
     const related = await call('contextport_search',{query:'pagination error',related:true});
     assert.equal(JSON.parse(related.content[0].text)[0].reason,'keyword');

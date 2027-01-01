@@ -14,6 +14,9 @@ export interface CheckpointDiff {
   to: string | null;
   branchChanged: boolean;
   commitChanged: boolean;
+  revisions?: Array<{slot:number; reason:string}>;
+  files?: Array<{path:string; kind:'new' | 'updated'}>;
+  omitted?: number;
   changes: Array<{
     field: 'task' | 'decision' | 'issue' | 'failed' | 'next';
     removed: string[];
@@ -37,7 +40,7 @@ export interface TimelineEntry extends CheckpointSummary {
 }
 
 export interface ContextPortProject {
-  diff(options: { from: string; to?: string }): CheckpointDiff;
+  diff(options: { from: string; to?: string; files?: boolean }): CheckpointDiff;
   timeline(options: {id:string; radius?:number; sameGoal?:boolean}): TimelineEntry[];
   search(options?: HistoryFilters & { query?: string; limit?: number; related?: boolean }): CheckpointSummary[];
   resume(options?: HistoryFilters & {

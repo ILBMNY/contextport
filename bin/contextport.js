@@ -10,6 +10,7 @@ import { demo } from '../src/demo.js';
 import { compare } from '../src/checkpoint.js';
 import { bundle, receive, excerpts, guidance } from '../src/exchange.js';
 import { diffNotes, formatDiff } from '../src/diff.js';
+import { revise } from '../src/decisions.js';
 import { retention } from '../src/retention.js';
 import { capture, freshness, history, watch } from '../src/memory.js';
 import { select, timeline, formatTimeline } from '../src/navigation.js';
@@ -49,6 +50,8 @@ const help = `Usage: contextport [directory] [options]
   retention [directory]      List retired IDs or preview --keep N / --restore ID
   --apply CODE               Confirm a reviewed import or retention preview
   diff ID [directory]        Compare masked notes to latest or --to ID (supports --json)
+  --files                    Include visible file changes between the two saves
+  revise ID:N [directory]    Replace decision N with --decision TEXT --because TEXT
   dashboard [directory]      Print a private, masked HTML snapshot to stdout
   search QUERY [directory]   Search notes, branches and commits using history options
   --related         Rank keywords and include notes with shared vocabulary
@@ -95,6 +98,7 @@ try {
     keep: { type: 'string' }, restore: { type: 'string' },
     preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
     evidence: many,
+    files: {type:'boolean'}, because: {type:'string'},
     install: {type:'boolean'}, remove: {type:'boolean'},
     goal: {type:'string'}, commit: {type:'string'}, 'as-of': {type:'string'},
     radius: {type:'string'}, 'same-goal': {type:'boolean'},
@@ -114,9 +118,9 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention','timeline','hook','doctor'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention','timeline','hook','doctor','revise'];
     const command = commands.includes(positionals[0]) && positionals.shift();
-    const input = ['import','diff','timeline'].includes(command) && positionals.shift();
+    const input = ['import','diff','timeline','revise'].includes(command) && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
     if (command === 'search' && !query?.trim()) throw Error('Expected a search query.');
     const target = command === 'switch' ? positionals.shift() : undefined;
@@ -130,7 +134,8 @@ try {
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at',...filters,'redact','map'];
     output.push('doc','encoding','patch','git-changes','source','only','paths-from-stdin','tree','receipt');
     output.push('rules-for','rule-text','omit-rule','signatures','symbol');
-    const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
+    const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json','files'],
+      revise: ['decision','because','preview'],
       timeline: ['radius','same-goal','json'],
       hook: ['install','remove'], doctor: ['json'],
       retention: ['keep','restore','apply'],
@@ -161,7 +166,7 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence','install','remove']) {
+      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence','install','remove','because','files']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -191,8 +196,10 @@ try {
       console.log(values.json ? JSON.stringify(rows,null,2) : formatTimeline(rows));
     } else if (command === 'retention') {
       console.log(retention(root,values));
+    } else if (command === 'revise') {
+      console.log(revise(root,input,values));
     } else if (command === 'diff') {
-      const result = diffNotes(root, input, values.to);
+      const result = diffNotes(root, input, values.to, values.files);
       console.log(values.json ? JSON.stringify(result, null, 2) : formatDiff(result));
     } else if (command === 'export') {
       console.log(bundle(select(root, values).notes, values.field));

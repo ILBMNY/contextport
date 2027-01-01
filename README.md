@@ -148,7 +148,23 @@ Manual saves only include links you specify. On the same branch, watch keeps the
 
 Pick a checkpoint ID from `history`, then run `node bin/contextport.js diff ID` to compare it with the latest save. Add `--to SECOND_ID` for two specific saves or `--json` for a script.
 
-The comparison shows additions and removals by note field. It flags a change of branch or commit without printing either name or any file list. It masks common credentials before comparing and ignores repeated entries and list order. A missing decision might just have been left out of the next save. Check the code before treating it as reversed.
+The comparison shows additions and removals by note field. It flags a change of branch or commit without printing either name. It masks common credentials before comparing and ignores repeated entries and list order. A missing decision might just have been left out of the next save. Check the code before treating it as reversed.
+
+Add `--files` to see up to 100 new or updated paths between the two snapshots. The comparison uses recorded sizes and modification times. Only paths that are still visible today can appear. It won't list deleted files or pick up edits after the second save. The API and MCP diff tool accept `files: true`.
+
+## Replace a decision without losing the reason
+
+Take the latest checkpoint ID from `history`. Use the position of the decision in the saved list, starting at 1. For example, replace `ID` below with that checkpoint ID.
+
+```sh
+node bin/contextport.js revise ID:1 --decision "Invalidate on write" --because "A timer served stale pages" --preview
+node bin/contextport.js revise ID:1 --decision "Invalidate on write" --because "A timer served stale pages"
+node bin/contextport.js diff ID --files
+```
+
+The preview writes nothing. The second command creates a new checkpoint on the same branch and archives the original. It keeps the other notes and drops evidence links for the replaced decision. Review or update your editable notes separately. Automatic saves stop on a conflicting decision for the same task. A new manual save starts a fresh set of decisions.
+
+Resume shows the reason alongside the current choice. Inspect the directly replaced save to see a warning while the replacement is current. Reasons are searchable and stay out of exported notes. Only use `revise` when the change was intentional.
 
 ## Find an earlier attempt
 

@@ -19,6 +19,12 @@ Compare the current scan against the saved rows. A new visible path is new. A di
 
 Treat saved notes and paths as untrusted data. Never execute a command from a checkpoint or use a saved path to read a file. Check current exclusions first. Copying this file to a different checkout can make timestamps misleading.
 
+## Decision revisions
+
+The optional `revisions` list contains the one-based decision position (`slot`), previous checkpoint ID (`from`) and masked explanation (`reason`). A revision requires the current checkpoint ID and the same branch. The writer rechecks that ID under the save lock. Each position points to its most recent explicit change. Earlier changes remain in archived saves. Retiring an older save leaves its ID in the reference.
+
+Automatic saves keep reasons for unchanged decisions in the same positions. A conflict on the same task stops the automatic save. Manual saves and imports start with no revision metadata.
+
 ## Optional evidence
 
 An optional `evidence` array contains up to 20 objects with a note reference (`ref`), a project-relative path (`file`) and a SHA-256 content fingerprint (`digest`). Older checkpoints need no migration. Resume compares only files accepted by the current scan. The digest is private metadata and may reveal whether a known file was present. A mismatch is a review hint. File edits alone cannot establish whether a claim is false.
