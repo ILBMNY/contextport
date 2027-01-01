@@ -15,6 +15,7 @@ import { capture, freshness, history, watch } from '../src/memory.js';
 import { select, timeline, formatTimeline } from '../src/navigation.js';
 import { inputPaths } from '../src/scope.js';
 import { receipt } from '../src/receipt.js';
+import { hook, diagnose } from '../src/hooks.js';
 
 const help = `Usage: contextport [directory] [options]
 
@@ -38,6 +39,8 @@ const help = `Usage: contextport [directory] [options]
   --git-changes              Include visible deletions and renames against HEAD
   mcp DIRECTORY              Serve read-only local history over stdio (optional SDK)
   watch [directory]          Save on change (--interval seconds, default 60, or --once)
+  hook [directory]           Inspect Git post-commit integration (--install or --remove)
+  doctor [directory]         Check local notes, history, Git hook and freshness (--json)
   history [directory]        List recent checkpoints (--branch NAME, --limit N, --json)
   timeline ID [directory]    Masked nearby saves on the same branch (--radius N, --same-goal, --json)
   --goal TEXT                Match the saved task exactly
@@ -90,6 +93,7 @@ try {
     keep: { type: 'string' }, restore: { type: 'string' },
     preview: { type: 'boolean' }, 'mask-notes': { type: 'boolean' },
     evidence: many,
+    install: {type:'boolean'}, remove: {type:'boolean'},
     goal: {type:'string'}, commit: {type:'string'}, 'as-of': {type:'string'},
     radius: {type:'string'}, 'same-goal': {type:'boolean'},
     related: { type: 'boolean' }, map: { type: 'boolean' },
@@ -107,7 +111,7 @@ try {
   } else if (values.help) {
     console.log(help);
   } else {
-    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention','timeline'];
+    const commands = ['save', 'resume', 'switch', 'history', 'search', 'watch', 'mcp','dashboard','export','import','diff','retention','timeline','hook','doctor'];
     const command = commands.includes(positionals[0]) && positionals.shift();
     const input = ['import','diff','timeline'].includes(command) && positionals.shift();
     const query = command === 'search' ? positionals.shift() : '';
@@ -125,6 +129,7 @@ try {
     output.push('rules-for','rule-text','omit-rule');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json'],
       timeline: ['radius','same-goal','json'],
+      hook: ['install','remove'], doctor: ['json'],
       retention: ['keep','restore','apply'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview','evidence'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
@@ -150,7 +155,7 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence']) {
+      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence','install','remove']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }
@@ -164,7 +169,17 @@ try {
     }
     if (command === 'mcp' && !positionals[0]) throw Error('mcp requires an explicit project directory.');
     const root = values.demo ? null : fs.realpathSync(positionals[0] ?? '.');
-    if (command === 'timeline') {
+    if (command === 'hook') {
+      console.log(hook(root,values));
+    } else if (command === 'doctor') {
+      const check = diagnose(root);
+      console.log(values.json ? JSON.stringify(check,null,2) : [
+        'Git post-commit hook: ' + check.hook, 'Active checkpoints: ' + check.checkpoints,
+        ...check.warnings.map(message => 'Warning: ' + message),
+        ...check.errors.map(message => 'Error: ' + message)
+      ].join('\n'));
+      if (check.errors.length) process.exitCode = 1;
+    } else if (command === 'timeline') {
       const radius = values.radius === undefined ? 2 : readLimit(values,'radius',1);
       const rows = timeline(root,{id:input,radius,sameGoal:values['same-goal']});
       console.log(values.json ? JSON.stringify(rows,null,2) : formatTimeline(rows));

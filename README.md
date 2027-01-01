@@ -177,6 +177,22 @@ These filters work together on history, search, resume and switch. A date alone 
 
 `watch` runs in the foreground, checks immediately, then saves when file metadata, notes or Git state change. It doesn't record your chats or terminal. Use `--once` for a single check. History stays in plaintext under `.contextport`. Saving stops at 100 archived checkpoints.
 
+## Save after a Git commit
+
+Run `node bin/contextport.js hook ../my-app` to inspect the current post-commit hook. This only checks its status. For an ordinary Git checkout you trust, use the following commands to enable automatic saves or remove them later.
+
+```sh
+node bin/contextport.js hook ../my-app --install
+node bin/contextport.js doctor ../my-app --json
+node bin/contextport.js hook ../my-app --remove
+```
+
+After each commit, Git runs one `watch --once --mask-notes` check. It sees the current working tree, including unstaged files. A failed check leaves the commit in place. The hook uses absolute paths to Node and this CLI. Keep both in a trusted location and remove the hook before moving or replacing the installation.
+
+ContextPort leaves existing scripts, custom hooks directories and linked worktrees alone. Removal requires the exact script produced by this installation. If you manage your own hooks, you can run the one-shot check separately.
+
+`doctor` checks the notes, ignore file, tracked private data, saved history, stale evidence and hook status. It prints counts and diagnostic messages without note contents or project paths. It doesn't repair files or install anything. Invalid data and scan errors return a nonzero exit code.
+
 ## Make room in history
 
 Stop any running watcher. Preview which archives would be moved out of search, keeping the newest 80 plus your current save.
