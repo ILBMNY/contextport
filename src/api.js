@@ -35,26 +35,27 @@ export function openProject(directory) {
       checkRoot();
       return timeline(root, options);
     },
-    search({ query = '', limit = 5, related = false, branch, goal, commit, asOf } = {}) {
+    search({ query = '', limit = 5, related = false, branch, goal, commit, asOf, near } = {}) {
       checkRoot();
       bounded(limit, 1, 20);
       if (typeof query !== 'string' || query.length > 200) throw Error('Expected up to 200 characters.');
       if (typeof related !== 'boolean') throw Error('Expected a boolean for related.');
-      return listRecords(root, query, { limit: String(limit), redact: true, related, branch, goal, commit, asOf });
+      return listRecords(root, query, { limit: String(limit), redact: true, related, branch, goal, commit, asOf, near });
     },
     resume({ id, maxTokens = 800, changesOnly = true, map = false, signatures = false,
-      symbol, encoding, branch, goal, commit, asOf } = {}) {
+      symbol, encoding, branch, goal, commit, asOf, near } = {}) {
       checkRoot();
       bounded(maxTokens, 128, 4096);
       const selectedEncoding = tokenEncoding(encoding);
       if (id !== undefined && typeof id !== 'string') throw Error('Invalid checkpoint ID.');
       if (typeof changesOnly !== 'boolean') throw Error('Expected a boolean for changesOnly.');
       if (typeof map !== 'boolean' || (map && changesOnly)) throw Error('A code map needs changesOnly: false.');
+      if (near !== undefined && changesOnly) throw Error('Nearby files require changesOnly: false.');
       if (typeof signatures !== 'boolean' || ((signatures || symbol !== undefined) && changesOnly)) {
         throw Error('Signatures need changesOnly: false and a boolean signatures option.');
       }
       const saved = select(root, {at:id, branch, goal, commit, asOf, redact:true});
-      const data = scan(root, saved.notes.task, undefined, map, {signatures,symbol});
+      const data = scan(root, saved.notes.task, undefined, map, {signatures,symbol,near});
       data.checkpoint = compare(root, data.files, saved);
       data.warning = freshness(root, saved, data.branch);
       data.changesOnly = changesOnly;

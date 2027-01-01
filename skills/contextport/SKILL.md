@@ -45,6 +45,10 @@ When diagnosing missing or stale saves, run `doctor PROJECT --json` if available
 
 When a save fails because history is full, explain the 100 archive limit. If supported, offer a read-only preview with `retention PROJECT --keep 80`. Show the IDs, timestamps and scope across branches. Retired checkpoints stay on disk in plaintext. Use `retention PROJECT` to list retired IDs and `retention PROJECT --restore ID` for a restore preview. Only apply an exact preview after explicit approval. If it changes, preview again. Never delete records to make room.
 
+## Follow a dependency
+
+When a relevant JS or TS file is known, try `--near src/client.ts --map --stdout --redact` on a full scan. For matching checkpoints use `search "terms" PROJECT --near src/client.ts --redact`. The distance reflects the current import graph. Confirm the linked file is still relevant before treating the nearest result as evidence.
+
 ## Look up an exported symbol
 
 When supported, use `--symbol Class.method --stdout --redact` for a named JS or TS declaration, or `--signatures` for a short public API overview. Narrow the scan with `--only` or prioritize a file with `--focus`. Verify the actual implementation and tests before making a change. Missing or shortened signatures do not prove that no definition exists.

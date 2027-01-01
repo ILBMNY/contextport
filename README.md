@@ -166,6 +166,19 @@ The preview writes nothing. The second command creates a new checkpoint on the s
 
 Resume shows the reason alongside the current choice. Inspect the directly replaced save to see a warning while the replacement is current. Reasons are searchable and stay out of exported notes. Only use `revise` when the change was intentional.
 
+## Follow code across files
+
+```sh
+node bin/contextport.js --near src/client.ts --map --stdout
+node bin/contextport.js search "retry" --near src/client.ts --limit 5 --redact
+```
+
+The first command follows relative JS and TS imports in both directions up to three edges away. Each row shows the distance, importing file, first reference line when available, and dependency. A file can have several routes to the starting point. The report shows one shortest route per file and prefers more references at the same distance. An import without a counted reference can be a side effect or re-export.
+
+The second command ranks matching checkpoints by the nearest linked evidence before breaking ties with the normal search order. Distance zero means the evidence is linked directly to the selected file. Unlinked results come last. Use `history --near FILE` for the same ordering without a query.
+
+This uses the optional TypeScript parser and the same scan limits as `--map`. It binds local import names in memory, so comments, strings and shadowed names don't inflate the count. It doesn't resolve dependency packages, dynamic imports or aliases from a tsconfig. Connections describe the current checkout. Review the evidence before relying on an old decision. Use `near` with search or a full resume in the API or MCP.
+
 ## Find an earlier attempt
 
 Ever spent an hour rediscovering why a fix didn't work? Record the reason once, then search for it later.

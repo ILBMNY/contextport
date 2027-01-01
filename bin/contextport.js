@@ -58,6 +58,7 @@ const help = `Usage: contextport [directory] [options]
   --map             Show a JavaScript/TypeScript symbol and dependency map
   --signatures      Show public JS/TS declarations without bodies or defaults
   --symbol NAME     Find one export or member, e.g. Client.fetch
+  --near FILE       Trace JS/TS imports and prioritize checkpoints with nearby evidence
   --at ID                    Resume or switch from a checkpoint ID
   --branch NAME              Filter history or resume the latest save on a branch
   resume [directory]         Print the saved notes and refreshed project report
@@ -104,6 +105,7 @@ try {
     radius: {type:'string'}, 'same-goal': {type:'boolean'},
     related: { type: 'boolean' }, map: { type: 'boolean' },
     signatures: {type:'boolean'}, symbol: {type:'string'},
+    near: {type:'string'},
     task: { type: 'string' }, decision: many, issue: many, next: many, failed: many,
     at: { type: 'string' }, branch: { type: 'string' }, limit: { type: 'string' },
     interval: { type: 'string' }, once: { type: 'boolean' }, json: { type: 'boolean' }, redact: { type: 'boolean' },
@@ -130,10 +132,10 @@ try {
     if (values.branch === '') throw Error('Expected a branch name.');
     const noteFlags = ['task','decision','issue','next','failed','no-notes','mask-notes'];
     const filters = ['branch','commit','goal','as-of'];
-    const listing = [...filters,'limit','json','redact'];
+    const listing = [...filters,'limit','json','redact','near'];
     const output = ['max-chars','max-tokens','focus','stats','stdout','no-notes','changes-only','at',...filters,'redact','map'];
     output.push('doc','encoding','patch','git-changes','source','only','paths-from-stdin','tree','receipt');
-    output.push('rules-for','rule-text','omit-rule','signatures','symbol');
+    output.push('rules-for','rule-text','omit-rule','signatures','symbol','near');
     const options = { export: ['field','at','branch'], import: ['apply'], diff: ['to','json','files'],
       revise: ['decision','because','preview'],
       timeline: ['radius','same-goal','json'],
@@ -142,6 +144,7 @@ try {
       mcp: [], dashboard: [], save: [...noteFlags,'preview','evidence'], watch: [...noteFlags,'interval','once'],
       history: listing, search: [...listing,'related'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
+    if (values.near !== undefined && (values.demo || values['changes-only'])) throw Error('--near requires a full project scan.');
     if ((values.signatures || values.symbol !== undefined) && (values.demo || values['changes-only'])) {
       throw Error('Signatures require a full project scan.');
     }

@@ -18,6 +18,8 @@ export function listRecords(root, query, flags) {
   let rows = [];
   const candidates = [];
   const matches = matching(flags);
+  const distances = flags.near === undefined ? null :
+    scan(root, '', undefined, false, {near:flags.near}).graph.distances;
   for (const item of checkpoints(root)) {
     if (!matches(item)) continue;
     const { id, savedAt, branch, commit, notes } = item;
@@ -27,6 +29,10 @@ export function listRecords(root, query, flags) {
     for (const revision of item.revisions ?? []) fields.push(display(revision.reason));
     const row = { id, savedAt: new Date(savedAt).toISOString(), branch: display(branch), commit,
       task: display(notes.task) };
+    if (distances && item.evidence?.length) {
+      const hops = Math.min(...item.evidence.map(link=>distances.get(link.file) ?? Infinity));
+      if (Number.isFinite(hops)) row.distance = hops;
+    }
     if (flags.related && terms.length) {
       candidates.push({ row, fields });
       continue;
@@ -38,7 +44,8 @@ export function listRecords(root, query, flags) {
     rows.push({ ...row, score, match });
   }
   if (candidates.length) rows = rankRelated(candidates, query);
-  rows.sort((a,b) => b.score - a.score || b.savedAt.localeCompare(a.savedAt));
+  rows.sort((a,b) => (a.distance ?? 4) - (b.distance ?? 4) ||
+    b.score - a.score || b.savedAt.localeCompare(a.savedAt));
   return rows.slice(0, Number(limit)).map(({score, ...row}) => row);
 }
 
@@ -46,7 +53,8 @@ export function history(root, query, flags) {
   const results = listRecords(root, query, flags);
   if (flags.json) return JSON.stringify(results, null, 2);
   return results.map(r => [r.id ?? 'latest', r.savedAt, r.branch, r.commit?.slice(0,10),
-    r.task, r.match !== r.task && r.match, r.reason && '[' + r.reason + ': ' + r.matchedTerms.join(', ') + ']']
+    r.task, r.distance !== undefined && '[distance ' + r.distance + ']',
+    r.match !== r.task && r.match, r.reason && '[' + r.reason + ': ' + r.matchedTerms.join(', ') + ']']
     .filter(Boolean).join('  ')).join('\n') || 'No matching checkpoints.';
 }
 
