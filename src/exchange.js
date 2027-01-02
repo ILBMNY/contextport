@@ -10,7 +10,7 @@ import { rulePaths } from './scope.js';
 const format = 'contextport-notes/1';
 const fields = ['task', 'next', 'decision', 'issue', 'failed'];
 
-function readText(file, limit) {
+export function readText(file, limit) {
   const info = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!info?.isFile() || info.nlink !== 1 || info.size > limit) {
     throw Error('Expected an unlinked regular file of at most ' + limit + ' bytes.');

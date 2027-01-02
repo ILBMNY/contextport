@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { listRecords, freshness } from './memory.js';
+import { listRecords, freshness, searchWithDocs as combinedSearch } from './memory.js';
 import { compare } from './checkpoint.js';
 import { select, timeline } from './navigation.js';
 import { scan } from './scan.js';
@@ -42,6 +42,12 @@ export function openProject(directory) {
       if (typeof query !== 'string' || query.length > 200) throw Error('Expected up to 200 characters.');
       if (typeof related !== 'boolean') throw Error('Expected a boolean for related.');
       return listRecords(root, query, { limit: String(limit), redact: true, related, branch, goal, commit, asOf, near });
+    },
+    searchWithDocs({ query, documents, limit = 5, related = false, branch, goal, commit, asOf, near } = {}) {
+      checkRoot();
+      bounded(limit,1,20);
+      if (typeof related !== 'boolean') throw Error('Expected a boolean for related.');
+      return combinedSearch(root,query,documents,{limit:String(limit),related,branch,goal,commit,asOf,near});
     },
     resume({ id, maxTokens = 800, changesOnly = true, map = false, signatures = false,
       symbol, encoding, branch, goal, commit, asOf, near, requirePass } = {}) {
