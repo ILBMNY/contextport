@@ -58,6 +58,7 @@ const help = `Usage: contextport [directory] [options]
   dashboard [directory]      Print a private, masked HTML snapshot to stdout
   search QUERY [directory]   Search notes, branches and commits using history options
   --related         Rank keywords and include notes with shared vocabulary
+  --in-doc PATH     Search a current .md or .txt file alongside notes (repeatable)
   --map             Show a JavaScript/TypeScript symbol and dependency map
   --signatures      Show public JS/TS declarations without bodies or defaults
   --symbol NAME     Find one export or member, e.g. Client.fetch
@@ -96,7 +97,7 @@ try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     demo: { type: 'boolean' }, init: { type: 'boolean' }, 'no-notes': { type: 'boolean' },
     'changes-only': { type: 'boolean' },
-    field: many, doc: many, apply: { type: 'string' },
+    field: many, doc: many, 'in-doc': many, apply: { type: 'string' },
     source: many, only: many, 'paths-from-stdin': {type:'boolean'},
     'rules-for': many, 'rule-text': {type:'boolean'}, 'omit-rule': many,
     tree: {type:'boolean'}, receipt: {type:'boolean'},
@@ -150,7 +151,7 @@ try {
       verify: ['label','json'],
       retention: ['keep','restore','apply'],
       mcp: [], dashboard: [], save: [...noteFlags,'preview','evidence'], watch: [...noteFlags,'interval','once'],
-      history: listing, search: [...listing,'related'], resume: output, switch: output };
+      history: listing, search: [...listing,'related','in-doc'], resume: output, switch: output };
     if (values.map && (values.demo || values['changes-only'])) throw Error('--map requires a full project scan.');
     if (values.near !== undefined && (values.demo || values['changes-only'])) throw Error('--near requires a full project scan.');
     if ((values.signatures || values.symbol !== undefined) && (values.demo || values['changes-only'])) {
@@ -177,7 +178,7 @@ try {
         if (!options[command].includes(key)) throw Error('--' + key + ' cannot be used with ' + command + '.');
       }
     } else {
-      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence','install','remove','because','files','label','require-pass']) {
+      for (const key of ['changes-only','at',...filters,'radius','same-goal','limit','json','interval','once','related','field','apply','preview','mask-notes','to','keep','restore','evidence','install','remove','because','files','label','require-pass','in-doc']) {
         if (values[key] !== undefined) throw Error('--' + key + ' requires a checkpoint command.');
       }
     }

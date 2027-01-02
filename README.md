@@ -220,6 +220,20 @@ These filters work together on history, search, resume and switch. A date alone 
 
 `watch` runs in the foreground, checks immediately, then saves when file metadata, notes or Git state change. It doesn't record your chats or terminal. Use `--once` for a single check. History stays in plaintext under `.contextport`. Saving stops at 100 archived checkpoints.
 
+## Search the docs and past decisions together
+
+If the README says one thing and you remember deciding something else, search both.
+
+```sh
+contextport search "cache keys" --in-doc README.md --in-doc docs/storage.md --limit 3
+```
+
+You get saved checkpoints followed by matching lines from the **current** files. Branch and date filters, `--near` and `--related` apply to the checkpoints only. Every query word must appear on the same document line. Exact phrases come first. The search works before your first save too.
+
+Choose up to five visible UTF-8 `.md` or `.txt` files of up to 512,000 bytes each. The limit applies to each group separately (1–20). Both groups mask common credentials before matching. Look over the excerpts for private details before sharing. For full context, use the returned line number with `--doc`.
+
+With `--in-doc`, JSON has `checkpoints` and `documents` arrays. Plain history search still returns the original array. In JavaScript, call `project.searchWithDocs({query: "cache keys", documents: ["README.md"]})`. MCP search still reads only saved notes and metadata.
+
 ## Save after a Git commit
 
 Run `node bin/contextport.js hook ../my-app` to inspect the current post-commit hook. This only checks its status. For an ordinary Git checkout you trust, use the following commands to enable automatic saves or remove them later.

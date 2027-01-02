@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkpoints, load, revision, save } from './checkpoint.js';
+import { checkpoints, directory, load, revision, save } from './checkpoint.js';
 import { redact } from './redact.js';
 import { projectNotes } from './notes.js';
 import { scan } from './scan.js';
@@ -8,6 +8,7 @@ import { rankRelated } from './rank.js';
 import { maskedNotes } from './exchange.js';
 import { linkEvidence } from './evidence.js';
 import { matching } from './navigation.js';
+import { searchDocs } from './doc-search.js';
 
 const clean = value => String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ');
 
@@ -20,6 +21,7 @@ export function listRecords(root, query, flags) {
   const matches = matching(flags);
   const distances = flags.near === undefined ? null :
     scan(root, '', undefined, false, {near:flags.near}).graph.distances;
+  if (flags.allowEmpty && !fs.lstatSync(path.join(directory(root,false),'checkpoint.json'),{throwIfNoEntry:false})) return [];
   for (const item of checkpoints(root)) {
     if (!matches(item)) continue;
     const { id, savedAt, branch, commit, notes } = item;
@@ -49,13 +51,31 @@ export function listRecords(root, query, flags) {
   return rows.slice(0, Number(limit)).map(({score, ...row}) => row);
 }
 
-export function history(root, query, flags) {
-  const results = listRecords(root, query, flags);
-  if (flags.json) return JSON.stringify(results, null, 2);
+export function searchWithDocs(root, query, documents, flags) {
+  const limit = flags.limit ?? '10';
+  if (!/^([1-9]|1\d|20)$/.test(limit)) throw Error('Choose a limit from 1 to 20 for combined search.');
+  const matches = searchDocs(root,query,documents,Number(limit));
+  const records = listRecords(root,query,{...flags,allowEmpty:true,redact:true});
+  return {checkpoints:records,documents:matches};
+}
+
+function formatRecords(results) {
   return results.map(r => [r.id ?? 'latest', r.savedAt, r.branch, r.commit?.slice(0,10),
     r.task, r.distance !== undefined && '[distance ' + r.distance + ']',
     r.match !== r.task && r.match, r.reason && '[' + r.reason + ': ' + r.matchedTerms.join(', ') + ']']
     .filter(Boolean).join('  ')).join('\n') || 'No matching checkpoints.';
+}
+
+export function history(root, query, flags) {
+  if (flags['in-doc']) {
+    const result = searchWithDocs(root,query,flags['in-doc'],flags);
+    if (flags.json) return JSON.stringify(result,null,2);
+    const lines = result.documents.map(hit=>hit.path + '#L' + hit.line + '  ' + hit.text);
+    return 'Saved checkpoints\n' + formatRecords(result.checkpoints) +
+      '\n\nCurrent documents\n' + (lines.join('\n') || 'No matching lines.');
+  }
+  const results = listRecords(root,query,flags);
+  return flags.json ? JSON.stringify(results,null,2) : formatRecords(results);
 }
 
 export function freshness(root, saved, currentBranch) {

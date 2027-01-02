@@ -45,6 +45,12 @@ export interface ContextPortProject {
   diff(options: { from: string; to?: string; files?: boolean }): CheckpointDiff;
   timeline(options: {id:string; radius?:number; sameGoal?:boolean}): TimelineEntry[];
   search(options?: HistoryFilters & { query?: string; limit?: number; related?: boolean }): CheckpointSummary[];
+  searchWithDocs(options: HistoryFilters & {
+    query: string;
+    documents: string[];
+    limit?: number;
+    related?: boolean;
+  }): {checkpoints: CheckpointSummary[]; documents: Array<{path:string; line:number; text:string}>};
   resume(options?: HistoryFilters & {
     id?: string;
     maxTokens?: number;
